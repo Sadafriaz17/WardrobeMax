@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ChatbotResponse",
+  "description": "An outfit recommendation returned by the chatbot for a given occasion.",
+  "type": "object",
+  "properties": {
+    "occasion": {
+      "type": "string",
+      "description": "The occasion the recommendation was requested for"
+    },
+    "outfit": {
+      "type": "object",
+      "properties": {
+        "top": {
+          "type": ["string", "null"],
+          "description": "wardrobe_item id or null"
+        },
+        "bottom": {
+          "type": ["string", "null"],
+          "description": "wardrobe_item id or null"
+        },
+        "shoes": {
+          "type": ["string", "null"],
+          "description": "wardrobe_item id or null"
+        },
+        "accessory": {
+          "type": ["string", "null"],
+          "description": "wardrobe_item id or null"
+        }
+      },
+      "required": ["top", "bottom", "shoes", "accessory"],
+      "additionalProperties": false
+    },
+    "reasoning": {
+      "type": "string",
+      "description": "Short explanation of why this combination was picked"
+    }
+  },
+  "required": ["occasion", "outfit", "reasoning"],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "occasion": "job interview",
+      "outfit": {
+        "top": "item_001",
+        "bottom": "item_004",
+        "shoes": "item_006",
+        "accessory": null
+      },
+      "reasoning": "A white shirt with tailored trousers and formal shoes reads professional and understated, fitting for an interview."
+    }
+  ]
+}

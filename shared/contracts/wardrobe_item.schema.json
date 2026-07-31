@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WardrobeItem",
+  "description": "A single tagged wardrobe item.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Unique identifier for the item"
+    },
+    "image_url": {
+      "type": "string",
+      "description": "URL of the item's photo"
+    },
+    "type": {
+      "type": "string",
+      "description": "Garment type, e.g. shirt/jeans/blazer"
+    },
+    "color": {
+      "type": "string",
+      "description": "Dominant color of the item"
+    },
+    "formality": {
+      "type": "string",
+      "enum": ["casual", "semi-formal", "formal"]
+    },
+    "season": {
+      "type": "string",
+      "enum": ["summer", "winter", "all-season"]
+    }
+  },
+  "required": ["id", "image_url", "type", "color", "formality", "season"],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "item_001",
+      "image_url": "https://example.com/images/item_001.jpg",
+      "type": "shirt",
+      "color": "white",
+      "formality": "semi-formal",
+      "season": "all-season"
+    }
+  ]
+}

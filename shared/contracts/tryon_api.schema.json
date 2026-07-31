@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TryOnAPI",
+  "description": "Request/response contract for the virtual try-on endpoint.",
+  "type": "object",
+  "definitions": {
+    "request": {
+      "type": "object",
+      "properties": {
+        "person_image_url": {
+          "type": "string",
+          "description": "URL of the user's photo"
+        },
+        "garment_image_urls": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "URLs of the garment images to composite onto the person"
+        }
+      },
+      "required": ["person_image_url", "garment_image_urls"],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "person_image_url": "https://example.com/images/user_001.jpg",
+          "garment_image_urls": [
+            "https://example.com/images/item_001.jpg",
+            "https://example.com/images/item_004.jpg"
+          ]
+        }
+      ]
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "result_image_url": {
+          "type": "string",
+          "description": "URL of the rendered composite image"
+        }
+      },
+      "required": ["result_image_url"],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "result_image_url": "https://example.com/images/tryon_result_001.jpg"
+        }
+      ]
+    }
+  }
+}

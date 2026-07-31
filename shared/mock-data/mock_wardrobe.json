@@ -1,0 +1,66 @@
+[
+  {
+    "id": "item_001",
+    "image_url": "https://example.com/images/item_001.jpg",
+    "type": "shirt",
+    "color": "white",
+    "formality": "semi-formal",
+    "season": "all-season"
+  },
+  {
+    "id": "item_002",
+    "image_url": "https://example.com/images/item_002.jpg",
+    "type": "t-shirt",
+    "color": "navy",
+    "formality": "casual",
+    "season": "summer"
+  },
+  {
+    "id": "item_003",
+    "image_url": "https://example.com/images/item_003.jpg",
+    "type": "blazer",
+    "color": "charcoal",
+    "formality": "formal",
+    "season": "winter"
+  },
+  {
+    "id": "item_004",
+    "image_url": "https://example.com/images/item_004.jpg",
+    "type": "trousers",
+    "color": "black",
+    "formality": "semi-formal",
+    "season": "all-season"
+  },
+  {
+    "id": "item_005",
+    "image_url": "https://example.com/images/item_005.jpg",
+    "type": "jeans",
+    "color": "blue",
+    "formality": "casual",
+    "season": "all-season"
+  },
+  {
+    "id": "item_006",
+    "image_url": "https://example.com/images/item_006.jpg",
+    "type": "dress shoes",
+    "color": "brown",
+    "formality": "formal",
+    "season": "all-season"
+  },
+  {
+    "id": "item_007",
+    "image_url": "https://example.com/images/item_007.jpg",
+    "type": "sneakers",
+    "color": "white",
+    "formality": "casual",
+    "season": "all-season"
+  },
+  {
+    "id": "item_008",
+    "image_url": "https://example.com/images/item_008.jpg",
+    "type": "sweater",
+    "color": "beige",
+    "formality": "casual",
+    "season": "winter"
+  }
+]
