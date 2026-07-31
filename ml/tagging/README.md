@@ -18,3 +18,5 @@ Output must conform to `/shared/contracts/wardrobe_item.schema.json` (the
 `season` must use the enum values defined there).
 
 Backed by Gemini API (vision) with local Ollama vision model as fallback.
+
+my nanme is huzaifa
