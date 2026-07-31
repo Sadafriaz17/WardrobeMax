@@ -1587,3 +1587,168 @@ input, textarea {
   text-align: right;
 }
 @media (max-width: 640px) { .lp-footer-copy { text-align: left; } }
+
+/* ============================================================
+   Auth Screen Styles
+   ============================================================ */
+
+.auth-container {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-lg);
+  background: var(--cream);
+}
+
+.auth-nav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: var(--sp-md) var(--sp-lg);
+  display: flex;
+  justify-content: flex-start;
+}
+.auth-nav a { text-decoration: none; }
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--glass-bg-2);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-lg);
+  padding: var(--sp-xl);
+  animation: slide-up 0.4s var(--ease-out);
+}
+
+.auth-header {
+  text-align: center;
+  margin-bottom: var(--sp-lg);
+}
+
+.auth-title {
+  font-family: 'Fraunces', serif;
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.5px;
+  margin-bottom: 8px;
+}
+.auth-title em {
+  font-style: italic;
+  color: var(--camel);
+}
+.auth-subtitle {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-md);
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  letter-spacing: 0.04em;
+}
+
+.form-input {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1.5px solid var(--blush-2);
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 15px;
+  transition: all 0.2s var(--ease-out);
+  outline: none;
+}
+.form-input:focus {
+  border-color: var(--camel);
+  box-shadow: 0 0 0 3px rgba(156,122,80,0.1);
+}
+.form-input::placeholder {
+  color: var(--ink-3);
+}
+
+.auth-footer {
+  margin-top: var(--sp-lg);
+  text-align: center;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.auth-footer a {
+  color: var(--camel);
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 0.2s;
+}
+.auth-footer a:hover {
+  opacity: 0.8;
+}
+
+/* ============================================================
+   User Menu Dropdown Styles
+   ============================================================ */
+.user-menu-container {
+  position: relative;
+}
+
+.user-menu-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.user-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 140px;
+  background: var(--glass-bg-2);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  padding: 4px;
+  animation: scale-in 0.2s var(--ease-out);
+  z-index: 200;
+}
+
+.user-dropdown-item {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.user-dropdown-item:hover {
+  background: rgba(156,122,80,0.08); /* light camel tint */
+  color: var(--camel);
+}

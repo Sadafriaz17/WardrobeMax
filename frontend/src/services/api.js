@@ -133,3 +133,36 @@ export async function getTryOn(personUrl, garmentUrls) {
   // if (!res.ok) throw new Error(`getTryOn failed: ${res.status}`)
   // return res.json()
 }
+
+// ── Authentication (Mock) ─────────────────────────────────────────────────────
+
+/**
+ * Simulates a login request.
+ * @param {string} email
+ * @param {string} password
+ * @returns {Promise<{ token: string, user: { name: string, email: string } }>}
+ */
+export async function login(email, password) {
+  await delay(800)
+  if (!email || !password) throw new Error('Email and password required')
+  return {
+    token: 'mock-jwt-token-123',
+    user: { name: 'Demo User', email },
+  }
+}
+
+/**
+ * Simulates a signup request.
+ * @param {string} name
+ * @param {string} email
+ * @param {string} password
+ * @returns {Promise<{ token: string, user: { name: string, email: string } }>}
+ */
+export async function signup(name, email, password) {
+  await delay(800)
+  if (!name || !email || !password) throw new Error('All fields required')
+  return {
+    token: 'mock-jwt-token-123',
+    user: { name, email },
+  }
+}

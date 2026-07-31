@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { Routes, Route, NavLink, useNavigate, useLocation, Navigate } from 'react-router-dom'
 import { Shirt, MessageCircle, Sparkles } from 'lucide-react'
 import LandingPage   from './pages/LandingPage.jsx'
+import AuthScreen    from './pages/AuthScreen.jsx'
 import WardrobeGrid  from './components/WardrobeGrid.jsx'
 import UploadButton  from './components/UploadButton.jsx'
 import ChatScreen    from './components/ChatScreen.jsx'
 import TryOnScreen   from './components/TryOnScreen.jsx'
+import UserMenu      from './components/UserMenu.jsx'
 
 // ── Top Bar ───────────────────────────────────────────────────────────────────
 function TopBar() {
@@ -14,10 +16,11 @@ function TopBar() {
       <h1 className="wordmark">
         Wardrobe<em>Max</em>
       </h1>
-      <div className="avatar" aria-label="Profile">M</div>
+      <UserMenu />
     </header>
   )
 }
+
 
 // ── Bottom Nav ────────────────────────────────────────────────────────────────
 const NAV_ITEMS = [
@@ -74,6 +77,10 @@ export default function App() {
     <Routes>
       {/* Landing page — no app shell, no bottom nav */}
       <Route path="/" element={<LandingPage />} />
+      
+      {/* Auth screens — no app shell */}
+      <Route path="/login" element={<AuthScreen mode="login" />} />
+      <Route path="/signup" element={<AuthScreen mode="signup" />} />
 
       {/* App screens — all share TopBar + BottomNav */}
       <Route

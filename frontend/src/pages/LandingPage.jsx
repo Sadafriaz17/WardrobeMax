@@ -16,6 +16,8 @@ import {
   Star, Zap, Smartphone,
 } from 'lucide-react'
 import ItemImage from '../components/ItemImage.jsx'
+import UserMenu from '../components/UserMenu.jsx'
+import { useAuth } from '../context/AuthContext.jsx'
 
 // Direct import — illustrative/decorative only (not app data flow)
 import mockWardrobe from '../../../shared/mock-data/mock_wardrobe.json'
@@ -86,6 +88,8 @@ const FEATURES = [
 
 function LandingNav() {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  
   return (
     <nav className="lp-nav" aria-label="Site navigation">
       <div className="lp-nav-inner">
@@ -101,10 +105,19 @@ function LandingNav() {
           <li><a href="#try-it">Preview</a></li>
         </ul>
 
-        {/* CTA */}
-        <Link to="/closet" className="lp-nav-cta" id="nav-get-started">
-          Get started →
-        </Link>
+        {/* Right side CTA or Avatar */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          {user ? (
+            <>
+              <Link to="/closet" style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink-2)', textDecoration: 'none' }}>Go to closet</Link>
+              <UserMenu />
+            </>
+          ) : (
+            <Link to="/signup" className="lp-nav-cta" id="nav-get-started">
+              Get started →
+            </Link>
+          )}
+        </div>
       </div>
     </nav>
   )
@@ -131,7 +144,7 @@ function HeroSection() {
           </p>
 
           <div className="lp-hero-actions">
-            <Link to="/closet" className="lp-btn-primary" id="hero-cta-primary">
+            <Link to="/signup" className="lp-btn-primary" id="hero-cta-primary">
               Build your wardrobe <ArrowRight size={16} />
             </Link>
             <a href="#how-it-works" className="lp-btn-secondary" id="hero-cta-secondary">
@@ -299,7 +312,7 @@ function CtaBand() {
           Your wardrobe,<br /><em>reimagined.</em>
         </h2>
         <p>Start building your AI wardrobe in under 2 minutes.</p>
-        <Link to="/closet" className="lp-btn-primary" id="cta-band-btn">
+        <Link to="/signup" className="lp-btn-primary" id="cta-band-btn">
           Get started — it's free <ArrowRight size={16} />
         </Link>
       </div>
