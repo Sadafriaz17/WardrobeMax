@@ -1,0 +1,58 @@
+[
+  {
+    "occasion": "job interview",
+    "latency_s": 4.16,
+    "response": {
+      "occasion": "job interview",
+      "outfit": {
+        "top": "item_001",
+        "bottom": "item_004",
+        "shoes": "item_006",
+        "accessory": "item_003"
+      },
+      "reasoning": "This outfit combines semi-formal and formal pieces to create a professional and polished look suitable for a job interview. The white shirt, black trousers, and dress shoes are classic choices, complemented by a charcoal blazer for added formality."
+    }
+  },
+  {
+    "occasion": "casual weekend brunch",
+    "latency_s": 4.03,
+    "response": {
+      "occasion": "casual weekend brunch",
+      "outfit": {
+        "top": "item_002",
+        "bottom": "item_005",
+        "shoes": "item_007",
+        "accessory": null
+      },
+      "reasoning": "This outfit combines a casual navy t-shirt with comfortable blue jeans and white sneakers, creating a relaxed yet stylish look perfect for a weekend brunch. The simplicity and comfort are key for a casual outing."
+    }
+  },
+  {
+    "occasion": "beach day in summer",
+    "latency_s": 3.83,
+    "response": {
+      "occasion": "beach day in summer",
+      "outfit": {
+        "top": "item_002",
+        "bottom": null,
+        "shoes": null,
+        "accessory": null
+      },
+      "reasoning": "The navy t-shirt is a casual and summer-appropriate choice for a beach day. There are no suitable bottoms or shoes in the wardrobe for a beach environment."
+    }
+  },
+  {
+    "occasion": "winter dinner party",
+    "latency_s": 4.35,
+    "response": {
+      "occasion": "winter dinner party",
+      "outfit": {
+        "top": "item_001",
+        "bottom": "item_004",
+        "shoes": "item_006",
+        "accessory": "item_003"
+      },
+      "reasoning": "This outfit combines a semi-formal shirt and trousers with a formal blazer and dress shoes, creating a sophisticated look perfect for a winter dinner party. The blazer also provides warmth suitable for the season."
+    }
+  }
+]

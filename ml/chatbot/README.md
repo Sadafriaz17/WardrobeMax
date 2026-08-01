@@ -1,7 +1,6 @@
 # ml/chatbot
 
-Owns the occasion-aware outfit recommendation chatbot (tool-calling against
-the wardrobe).
+Owns the occasion-aware outfit recommendation chatbot.
 
 ## Function signature to expose
 
@@ -9,8 +8,8 @@ the wardrobe).
 def recommend_outfit(occasion: str, wardrobe: list[dict]) -> dict:
     """
     Takes the occasion string and the current wardrobe (list of items
-    matching wardrobe_item.schema.json) and returns a recommendation
-    matching chatbot_response.schema.json:
+    matching /shared/contracts/wardrobe_item.schema.json) and returns a
+    recommendation matching /shared/contracts/chatbot_response.schema.json:
     {
       "occasion": str,
       "outfit": {"top": str | None, "bottom": str | None,
@@ -20,9 +19,71 @@ def recommend_outfit(occasion: str, wardrobe: list[dict]) -> dict:
     """
 ```
 
-Output must conform to `/shared/contracts/chatbot_response.schema.json`.
-`outfit` values are wardrobe item ids (or null) — this function is
-responsible for the tool-calling logic that queries the wardrobe and picks
-the combination.
+`outfit` values are wardrobe item ids (or `null`). This function does **not**
+touch the database or any live wardrobe store — the backend is responsible
+for fetching the current wardrobe and passing it in as `wardrobe`. Callable
+directly as a Python function (no HTTP server needed) from FastAPI:
 
-Backed by Gemini API (tool-calling) with local Ollama model as fallback.
+```python
+from ml.chatbot.chatbot import recommend_outfit
+
+result = recommend_outfit(occasion, wardrobe_items)
+```
+
+Backed by the **Gemini API** (free tier), called via the `google-genai` SDK
+with structured output (`response_schema`) so the model is constrained to
+the response shape. A guardrail in `recommend_outfit()` nulls out any item
+id the model returns that isn't actually present in the wardrobe passed in
+— the model is untrusted for id correctness even with structured output.
+
+## Setup
+
+```bash
+cd ml/chatbot
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env   # then paste your key into .env
+```
+
+### Getting a Gemini API key
+
+1. Go to https://aistudio.google.com/apikey
+2. Click "Create API key" (free tier, no card required)
+3. Put it in `ml/chatbot/.env` as `GEMINI_API_KEY=...` (never commit this
+   file — it's gitignored at the repo root)
+
+Optional: override the model via `GEMINI_MODEL` in `.env` (defaults to
+`gemini-2.5-flash`).
+
+## Testing
+
+```bash
+.venv/bin/python test_recommend.py
+```
+
+Runs `recommend_outfit()` against `/shared/mock-data/mock_wardrobe.json`
+across four occasions (formal, casual, weather-specific, and a mixed
+formal+seasonal case) and writes full output + per-call latency to
+`test_output.json`.
+
+## Measured latency (2026-08-01, gemini-2.5-flash, free tier)
+
+| Occasion                 | Latency |
+|---------------------------|---------|
+| job interview              | 4.16s   |
+| casual weekend brunch       | 4.03s   |
+| beach day in summer         | 3.83s   |
+| winter dinner party         | 4.35s   |
+
+~4s end-to-end per call (network + generation). No caching or streaming —
+each call is a single blocking `generate_content` request.
+
+## Known limitation
+
+The wardrobe contract only has four outfit slots (top/bottom/shoes/
+accessory), but items can be outerwear (e.g. a blazer). In practice the
+model sometimes places an outerwear item into the `accessory` slot when
+it's the best fit for formality (see `test_output.json`, "job interview"
+and "winter dinner party" — `item_003`, a blazer, ends up as `accessory`).
+This is a reasonable use of the available slot, not a bug, but flagging it
+in case the schema grows a dedicated `outerwear` slot later.
