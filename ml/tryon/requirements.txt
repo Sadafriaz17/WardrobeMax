@@ -1,0 +1,11 @@
+gradio_client>=1.0.0
+python-dotenv>=1.0.0
+requests>=2.31.0
+Pillow>=10.0.0
+
+# Stage B only -- needed locally to run `modal deploy` / `modal serve`.
+# (modal_app.py's own runtime deps -- torch, diffusers, detectron2, etc. --
+# are declared inside modal_app.py's Image and installed in the deployed
+# container, not here.)
+modal>=1.0.0
+pydantic>=2.0.0

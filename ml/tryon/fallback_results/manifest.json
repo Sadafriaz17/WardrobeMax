@@ -1,0 +1,38 @@
+[
+  {
+    "name": "men_simon_cardigan",
+    "person_image_url": "https://huggingface.co/spaces/zhengchong/CatVTON/resolve/main/resource/demo/example/person/men/Simon_1.png",
+    "garment_image_urls": [
+      "https://huggingface.co/spaces/zhengchong/CatVTON/resolve/main/resource/demo/example/condition/upper/21514384_52353349_1000.jpg"
+    ],
+    "result_file": "men_simon_cardigan.webp",
+    "generation_latency_s": 20.8
+  },
+  {
+    "name": "men_yifeng_shirt",
+    "person_image_url": "https://huggingface.co/spaces/zhengchong/CatVTON/resolve/main/resource/demo/example/person/men/Yifeng_0.png",
+    "garment_image_urls": [
+      "https://huggingface.co/spaces/zhengchong/CatVTON/resolve/main/resource/demo/example/condition/upper/22790049_53294275_1000.jpg"
+    ],
+    "result_file": "men_yifeng_shirt.webp",
+    "generation_latency_s": 18.4
+  },
+  {
+    "name": "women_model3_dress",
+    "person_image_url": "https://huggingface.co/spaces/zhengchong/CatVTON/resolve/main/resource/demo/example/person/women/1-model_3.png",
+    "garment_image_urls": [
+      "https://huggingface.co/spaces/zhengchong/CatVTON/resolve/main/resource/demo/example/condition/overall/21744571_51588794_1000.jpg"
+    ],
+    "result_file": "women_model3_dress.webp",
+    "generation_latency_s": 18.6
+  },
+  {
+    "name": "women_model8_top",
+    "person_image_url": "https://huggingface.co/spaces/zhengchong/CatVTON/resolve/main/resource/demo/example/person/women/model_8.png",
+    "garment_image_urls": [
+      "https://huggingface.co/spaces/zhengchong/CatVTON/resolve/main/resource/demo/example/condition/upper/23255574_53383833_1000.jpg"
+    ],
+    "result_file": "women_model8_top.webp",
+    "generation_latency_s": 18.0
+  }
+]
