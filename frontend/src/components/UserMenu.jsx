@@ -22,8 +22,8 @@ export default function UserMenu() {
 
   if (!user) return null
 
-  // Get first letter of name (fallback to email, then 'U')
-  const initial = (user.name || user.email || 'U').charAt(0).toUpperCase()
+  // Get first letter of username (fallback to email, then 'U')
+  const initial = (user.username || user.email || 'U').charAt(0).toUpperCase()
 
   function handleLogout() {
     logout()
@@ -33,8 +33,8 @@ export default function UserMenu() {
 
   return (
     <div className="user-menu-container" ref={menuRef}>
-      <button 
-        className="user-menu-btn avatar" 
+      <button
+        className="user-menu-btn avatar"
         onClick={() => setIsOpen(!isOpen)}
         aria-label="User profile menu"
         aria-expanded={isOpen}
@@ -44,6 +44,9 @@ export default function UserMenu() {
 
       {isOpen && (
         <div className="user-dropdown">
+          <div className="user-dropdown-item" style={{ opacity: 0.7, cursor: 'default' }}>
+            {user.username || user.email}
+          </div>
           <button className="user-dropdown-item" onClick={handleLogout} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <LogOut size={14} strokeWidth={2} />
             Log out

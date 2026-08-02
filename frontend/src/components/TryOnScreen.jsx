@@ -2,13 +2,15 @@
  * TryOnScreen.jsx — Virtual fitting room screen
  *
  * Route: /try-on
- * Reads garmentUrls from react-router location.state (set by ChatScreen
- * via navigate('/try-on', { state: { garmentUrls } })).
+ * Reads garmentItemIds/garmentUrls from react-router location.state (set by
+ * ChatScreen via navigate('/try-on', { state: { garmentItemIds, garmentUrls } })).
  *
  * Flow:
- *   1. User uploads their photo (blob URL stored locally)
- *   2. "Try on outfit" triggers getTryOn(personUrl, garmentUrls)
- *   3. 2 s mock delay → result image shown in photo stage
+ *   1. User uploads their photo → it's sent to the backend (uploadPhoto) to
+ *      get a server-hosted URL, since the try-on endpoint needs a URL the
+ *      backend/ML pipeline can fetch, not a local blob URL.
+ *   2. "Try on outfit" triggers getTryOn(personImageUrl, garmentItemIds, userId)
+ *   3. Result image is shown in the photo stage.
  *
  * Pose-control bar icons are aria-disabled with "Coming soon" tooltips.
  * No fabricated fit-feedback text is generated.
@@ -16,9 +18,10 @@
 
 import { useState, useRef } from 'react'
 import { useLocation, Link } from 'react-router-dom'
-import { ZoomIn, ZoomOut, RotateCcw, PersonStanding, ImagePlus } from 'lucide-react'
+import { ZoomIn, ZoomOut, RotateCcw, PersonStanding, ImagePlus, Sparkles } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
-import { getTryOn } from '../services/api.js'
+import { getTryOn, uploadPhoto } from '../services/api.js'
+import { useAuth } from '../context/AuthContext.jsx'
 
 // ── Pose control icons ────────────────────────────────────────────────────────
 const POSE_CONTROLS = [
@@ -30,43 +33,65 @@ const POSE_CONTROLS = [
 
 export default function TryOnScreen() {
   const location = useLocation()
-  // garmentUrls passed from ChatScreen via router state
-  const garmentUrls = location.state?.garmentUrls ?? null
+  const { user } = useAuth()
+  // garmentItemIds/garmentUrls passed from ChatScreen via router state
+  const garmentItemIds = location.state?.garmentItemIds ?? null
+  const garmentUrls    = location.state?.garmentUrls ?? null
 
-  const [photoFile,       setPhotoFile]       = useState(null)
-  const [personPreviewUrl, setPersonPreviewUrl] = useState(null)
-  const [loading,         setLoading]         = useState(false)
-  const [resultUrl,       setResultUrl]       = useState(null)
+  const [photoFile,        setPhotoFile]        = useState(null)
+  const [personPreviewUrl, setPersonPreviewUrl]  = useState(null)   // local blob, for instant preview
+  const [personServerUrl,  setPersonServerUrl]   = useState(null)   // server URL, once uploaded
+  const [uploadingPhoto,   setUploadingPhoto]    = useState(false)
+  const [loading,          setLoading]           = useState(false)
+  const [resultUrl,        setResultUrl]         = useState(null)
+  const [error,            setError]             = useState(null)
 
   const photoInputRef = useRef(null)
 
-  function handlePhotoChange(e) {
+  async function handlePhotoChange(e) {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
+
     if (personPreviewUrl) URL.revokeObjectURL(personPreviewUrl)
     setPersonPreviewUrl(URL.createObjectURL(file))
     setPhotoFile(file)
-    setResultUrl(null) // reset previous result
-    e.target.value = ''
+    setResultUrl(null)
+    setError(null)
+    setPersonServerUrl(null)
+
+    // Upload immediately so the photo is ready by the time "Try on" is tapped.
+    setUploadingPhoto(true)
+    try {
+      const url = await uploadPhoto(file)
+      setPersonServerUrl(url)
+    } catch (err) {
+      console.error('uploadPhoto failed:', err)
+      setError('Could not upload your photo — please try again.')
+    } finally {
+      setUploadingPhoto(false)
+    }
   }
 
   async function handleTryOn() {
-    if (!photoFile || !garmentUrls) return
+    if (!personServerUrl || !garmentItemIds || !user) return
     setLoading(true)
     setResultUrl(null)
+    setError(null)
     try {
-      const res = await getTryOn(personPreviewUrl, garmentUrls)
+      const res = await getTryOn(personServerUrl, garmentItemIds, user.user_id)
       setResultUrl(res.result_image_url)
     } catch (err) {
       console.error('getTryOn failed:', err)
+      setError(err.message || 'Try-on failed — please try again.')
     } finally {
       setLoading(false)
     }
   }
 
   const hasPhoto   = Boolean(personPreviewUrl)
-  const hasOutfit  = Boolean(garmentUrls)
-  const canTryOn   = hasPhoto && hasOutfit && !loading
+  const hasOutfit  = Boolean(garmentItemIds && garmentItemIds.length)
+  const canTryOn   = Boolean(personServerUrl) && hasOutfit && !loading && !uploadingPhoto
 
   // Stage image: result → person preview → nothing
   const stageImageSrc = resultUrl ?? personPreviewUrl ?? null
@@ -115,7 +140,7 @@ export default function TryOnScreen() {
           )}
 
           {/* Loading shimmer overlay */}
-          {loading && <div className="stage-shimmer" aria-hidden="true" />}
+          {(loading || uploadingPhoto) && <div className="stage-shimmer" aria-hidden="true" />}
         </div>
 
         {/* Upload photo row */}
@@ -125,9 +150,10 @@ export default function TryOnScreen() {
             className="photo-upload-btn"
             onClick={() => photoInputRef.current?.click()}
             aria-label="Upload your photo"
+            disabled={uploadingPhoto}
           >
             <ImagePlus size={14} strokeWidth={2} aria-hidden="true" />
-            {hasPhoto ? 'Change photo' : 'Upload your photo'}
+            {uploadingPhoto ? 'Uploading…' : hasPhoto ? 'Change photo' : 'Upload your photo'}
           </button>
 
           {resultUrl && (
@@ -144,6 +170,12 @@ export default function TryOnScreen() {
             </span>
           )}
         </div>
+
+        {error && (
+          <div style={{ margin: '0 var(--sp-md) var(--sp-sm)', color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+            {error}
+          </div>
+        )}
 
         {/* Pose control bar — all aria-disabled ("Coming soon") */}
         <div className="pose-bar" role="toolbar" aria-label="Pose controls (coming soon)">
@@ -182,7 +214,7 @@ export default function TryOnScreen() {
       )}
 
       {/* ── Garment preview strip (shows which items are being tried on) ── */}
-      {hasOutfit && garmentUrls.length > 0 && (
+      {hasOutfit && garmentUrls?.length > 0 && (
         <div>
           <p className="eyebrow" style={{ padding: '0 var(--sp-md) var(--sp-sm)' }}>
             Items to try on
@@ -254,10 +286,4 @@ export default function TryOnScreen() {
       )}
     </div>
   )
-}
-
-// Needed for the PersonStanding icon which was added in a later lucide version
-function Sparkles({ size, strokeWidth, ...props }) {
-  const { Sparkles: LucideSparkles } = require('lucide-react')
-  return <LucideSparkles size={size} strokeWidth={strokeWidth} {...props} />
 }

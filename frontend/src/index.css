@@ -56,6 +56,17 @@
   /* Transitions */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in:  cubic-bezier(0.4, 0, 1, 1);
+
+  /* App shell width — phone-frame on mobile, widens on larger screens */
+  --shell-max: 480px;
+}
+
+@media (min-width: 641px) {
+  :root { --shell-max: 900px; }
+}
+
+@media (min-width: 1025px) {
+  :root { --shell-max: 1200px; }
 }
 
 /* ── Reset ──────────────────────────────────────────────── */
@@ -141,7 +152,7 @@ input, textarea {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  max-width: 480px;
+  max-width: var(--shell-max);
   margin: 0 auto;
   position: relative;
   background: var(--cream);
@@ -163,7 +174,7 @@ input, textarea {
   left: 50%;
   transform: translateX(-50%);
   width: 100%;
-  max-width: 480px;
+  max-width: var(--shell-max);
   height: 64px;
   z-index: 100;
   display: flex;
@@ -202,7 +213,7 @@ input, textarea {
   left: 50%;
   transform: translateX(-50%);
   width: 100%;
-  max-width: 480px;
+  max-width: var(--shell-max);
   height: 72px;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   z-index: 100;
@@ -424,6 +435,14 @@ input, textarea {
   padding: var(--sp-sm) var(--sp-md) var(--sp-md);
 }
 
+@media (min-width: 641px) {
+  .wardrobe-grid-container { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1025px) {
+  .wardrobe-grid-container { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
 /* Skeleton shimmer */
 .skeleton {
   background: linear-gradient(
@@ -448,7 +467,7 @@ input, textarea {
 .fab {
   position: fixed;
   bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-  right: calc(50% - 240px + 16px); /* aligns to right edge of 480px column */
+  right: calc(50% - (var(--shell-max) / 2) + 16px); /* aligns to right edge of the shell */
   width: 56px;
   height: 56px;
   border-radius: 50%;
@@ -1160,13 +1179,23 @@ input, textarea {
 
 /* ── Hero ────────────────────────────────────────────────── */
 .lp-hero {
+  position: relative;
   min-height: 100vh;
   padding-top: 64px; /* clear fixed nav */
   background: var(--cream);
   display: flex;
   align-items: center;
+  overflow: hidden;
+}
+.lp-hero-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none; /* clicks/scroll pass through to the page */
 }
 .lp-hero-inner {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;

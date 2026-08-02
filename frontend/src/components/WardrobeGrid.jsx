@@ -1,16 +1,27 @@
 /**
  * WardrobeGrid.jsx — Closet screen
  *
- * Fetches wardrobe via getWardrobe() (api.js) and renders:
+ * Renders wardrobe items passed down from ClosetScreen (App.jsx), which owns
+ * the fetch/refresh so uploads, edits, and deletes all stay in sync:
  *   • "Today's Pick" horizontal strip (≤4 items, one per distinct type)
  *   • Category filter chips (unique item.type values + "All")
- *   • 2-column item grid with ItemImage + formality badge
+ *   • 2-column item grid with ItemImage + formality badge + edit/delete
  *   • Skeleton shimmer while loading
+ *
+ * Props:
+ *   items     {Array}     wardrobe items
+ *   loading   {boolean}
+ *   onUpdated {function}  called with the updated item after a successful edit
+ *   onDeleted {function}  called with the item id after a successful delete
  */
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useMemo } from 'react'
+import { Pencil, Trash2, X } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
-import { getWardrobe } from '../services/api.js'
+import { updateItem, deleteItem } from '../services/api.js'
+
+const FORMALITY_OPTIONS = ['casual', 'semi-formal', 'formal']
+const SEASON_OPTIONS = ['summer', 'winter', 'all-season']
 
 // ── Skeleton tile for loading state ──────────────────────────────────────────
 function SkeletonTile() {
@@ -47,20 +58,137 @@ function TodaysPick({ items }) {
   )
 }
 
-// ── Main grid ─────────────────────────────────────────────────────────────────
-export default function WardrobeGrid() {
-  const [items,   setItems]   = useState([])
-  const [loading, setLoading] = useState(true)
-  const [filter,  setFilter]  = useState('All')
+// ── Edit modal ────────────────────────────────────────────────────────────────
+function EditItemModal({ item, onClose, onSaved }) {
+  const [form, setForm] = useState({
+    type: item.type,
+    color: item.color,
+    formality: item.formality,
+    season: item.season,
+  })
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
 
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    getWardrobe()
-      .then((data) => { if (!cancelled) { setItems(data); setLoading(false) } })
-      .catch(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [])
+  async function handleSave(e) {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      const updated = await updateItem(item.id, form)
+      onSaved(updated)
+      onClose()
+    } catch (err) {
+      setError(err.message || 'Failed to save changes')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div
+      className="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Edit item"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div className="modal-card">
+        <div className="modal-header">
+          <h2 className="modal-title">Edit Item</h2>
+          <button className="modal-close" onClick={onClose} aria-label="Close edit modal">
+            <X size={16} strokeWidth={2} />
+          </button>
+        </div>
+
+        <div
+          style={{
+            width: '100%',
+            aspectRatio: '1 / 1',
+            borderRadius: 16,
+            overflow: 'hidden',
+            marginBottom: 16,
+            background: 'var(--blush)',
+          }}
+        >
+          <ItemImage
+            src={item.image_url}
+            alt={`${item.color} ${item.type}`}
+            monogram={item.type.slice(0, 2).toUpperCase()}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+        </div>
+
+        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="edit-type">TYPE</label>
+            <input
+              id="edit-type"
+              className="form-input"
+              type="text"
+              value={form.type}
+              onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="edit-color">COLOR</label>
+            <input
+              id="edit-color"
+              className="form-input"
+              type="text"
+              value={form.color}
+              onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="edit-formality">FORMALITY</label>
+            <select
+              id="edit-formality"
+              className="form-input"
+              value={form.formality}
+              onChange={(e) => setForm((f) => ({ ...f, formality: e.target.value }))}
+              disabled={saving}
+            >
+              {FORMALITY_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="edit-season">SEASON</label>
+            <select
+              id="edit-season"
+              className="form-input"
+              value={form.season}
+              onChange={(e) => setForm((f) => ({ ...f, season: e.target.value }))}
+              disabled={saving}
+            >
+              {SEASON_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+          </div>
+
+          {error && (
+            <div style={{ color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+              {error}
+            </div>
+          )}
+
+          <button type="submit" className="btn-primary" disabled={saving}>
+            {saving ? <span className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} /> : 'Save changes'}
+          </button>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+// ── Main grid ─────────────────────────────────────────────────────────────────
+export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
+  const [filter, setFilter] = useState('All')
+  const [editingItem, setEditingItem] = useState(null)
+  const [deletingId, setDeletingId] = useState(null)
 
   // Unique types for filter chips
   const types = useMemo(
@@ -87,6 +215,19 @@ export default function WardrobeGrid() {
     () => (filter === 'All' ? items : items.filter((i) => i.type === filter)),
     [items, filter]
   )
+
+  async function handleDelete(itemId) {
+    if (!window.confirm('Remove this item from your wardrobe?')) return
+    setDeletingId(itemId)
+    try {
+      await deleteItem(itemId)
+      onDeleted(itemId)
+    } catch (err) {
+      console.error('deleteItem failed:', err)
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   return (
     <div id="wardrobe-screen">
@@ -140,6 +281,7 @@ export default function WardrobeGrid() {
                 role="listitem"
                 aria-label={`${item.color} ${item.type}, ${item.formality}`}
                 tabIndex={0}
+                style={{ position: 'relative' }}
               >
                 <ItemImage
                   src={item.image_url}
@@ -148,6 +290,43 @@ export default function WardrobeGrid() {
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
                 <span className="tile-badge">{item.formality}</span>
+
+                {/* Edit / delete overlay controls */}
+                <div
+                  style={{
+                    position: 'absolute', top: 8, left: 8, display: 'flex', gap: 6,
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-label={`Edit ${item.color} ${item.type}`}
+                    onClick={() => setEditingItem(item)}
+                    style={{
+                      width: 28, height: 28, borderRadius: '50%', border: 'none',
+                      background: 'var(--glass-bg-2)', backdropFilter: 'var(--glass-blur)',
+                      display: 'grid', placeItems: 'center', cursor: 'pointer',
+                      boxShadow: 'var(--shadow-sm)',
+                    }}
+                  >
+                    <Pencil size={13} strokeWidth={2} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${item.color} ${item.type}`}
+                    onClick={() => handleDelete(item.id)}
+                    disabled={deletingId === item.id}
+                    style={{
+                      width: 28, height: 28, borderRadius: '50%', border: 'none',
+                      background: 'var(--glass-bg-2)', backdropFilter: 'var(--glass-blur)',
+                      display: 'grid', placeItems: 'center', cursor: 'pointer',
+                      boxShadow: 'var(--shadow-sm)',
+                    }}
+                  >
+                    {deletingId === item.id
+                      ? <span className="spinner" style={{ width: 12, height: 12, borderWidth: 2 }} />
+                      : <Trash2 size={13} strokeWidth={2} />}
+                  </button>
+                </div>
               </article>
             ))}
       </div>
@@ -157,6 +336,14 @@ export default function WardrobeGrid() {
         <div style={{ textAlign: 'center', padding: '40px 24px', color: 'var(--ink-3)' }}>
           <p style={{ fontSize: 14 }}>No items in this category yet.</p>
         </div>
+      )}
+
+      {editingItem && (
+        <EditItemModal
+          item={editingItem}
+          onClose={() => setEditingItem(null)}
+          onSaved={onUpdated}
+        />
       )}
     </div>
   )

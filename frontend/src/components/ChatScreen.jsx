@@ -1,13 +1,14 @@
 /**
  * ChatScreen.jsx — Stylist screen
  *
- * Chat interface for occasion-based outfit recommendations.
+ * Chat interface for occasion-based outfit recommendations, backed by the
+ * real POST /api/chat/recommend endpoint.
  * Flow:
  *   1. Mount → load wardrobe items (getWardrobe) for ID resolution
  *   2. Empty state: intro card + example occasion pills
- *   3. User types / taps example → push user message → getRecommendation(occasion)
+ *   3. User types / taps example → push user message → getRecommendation(occasion, userId)
  *   4. Bot reply: reasoning text + outfit thumbnail row (resolved from wardrobe)
- *   5. "✨ Visualize on me" → navigate('/try-on', { state: { garmentUrls } })
+ *   5. "✨ Visualize on me" → navigate('/try-on', { state: { garmentItemIds, garmentUrls } })
  */
 
 import { useState, useEffect, useRef } from 'react'
@@ -15,6 +16,7 @@ import { useNavigate } from 'react-router-dom'
 import { MessageCircle, Send, Sparkles } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import { getWardrobe, getRecommendation } from '../services/api.js'
+import { useAuth } from '../context/AuthContext.jsx'
 
 // ── Example occasion pills shown in intro state ───────────────────────────────
 const EXAMPLE_OCCASIONS = [
@@ -60,8 +62,6 @@ function BotMessage({ reply, wardrobeItems, onVisualize }) {
     .map((id) => wardrobeItems.find((w) => w.id === id))
     .filter(Boolean)
 
-  const garmentUrls = outfitItems.map((i) => i.image_url)
-
   return (
     <div className="bubble-wrapper">
       <div className="bot-avatar" aria-hidden="true">W</div>
@@ -83,10 +83,10 @@ function BotMessage({ reply, wardrobeItems, onVisualize }) {
           </div>
         )}
 
-        {garmentUrls.length > 0 && (
+        {outfitItems.length > 0 && (
           <button
             className="visualize-btn"
-            onClick={() => onVisualize(garmentUrls)}
+            onClick={() => onVisualize(outfitItems)}
             id="visualize-btn"
             aria-label="Visualize this outfit on your own photo"
           >
@@ -133,6 +133,7 @@ function IntroState({ onOccasion }) {
 // ── Main component ────────────────────────────────────────────────────────────
 export default function ChatScreen() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const messagesEndRef = useRef(null)
   const inputRef = useRef(null)
 
@@ -143,21 +144,27 @@ export default function ChatScreen() {
 
   // Pre-load wardrobe for ID resolution in bot replies
   useEffect(() => {
-    getWardrobe().then(setWardrobeItems).catch(console.error)
-  }, [])
+    if (!user) return
+    getWardrobe(user.user_id).then(setWardrobeItems).catch(console.error)
+  }, [user])
 
   // Scroll to newest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
 
-  function handleVisualize(garmentUrls) {
-    navigate('/try-on', { state: { garmentUrls } })
+  function handleVisualize(outfitItems) {
+    navigate('/try-on', {
+      state: {
+        garmentItemIds: outfitItems.map((i) => i.id),
+        garmentUrls: outfitItems.map((i) => i.image_url),
+      },
+    })
   }
 
   async function sendMessage(text) {
     const trimmed = text.trim()
-    if (!trimmed || loading) return
+    if (!trimmed || loading || !user) return
 
     // Push user message
     const userMsg = { id: Date.now(), role: 'user', text: trimmed }
@@ -166,7 +173,7 @@ export default function ChatScreen() {
     setLoading(true)
 
     try {
-      const reply = await getRecommendation(trimmed)
+      const reply = await getRecommendation(trimmed, user.user_id)
       const botMsg = { id: Date.now() + 1, role: 'bot', reply }
       setMessages((prev) => [...prev, botMsg])
     } catch (err) {
