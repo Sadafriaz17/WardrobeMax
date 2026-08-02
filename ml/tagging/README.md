@@ -32,7 +32,7 @@ it and call it.
 ## How it works
 
 1. **Primary: Gemini API** (free tier, vision-capable, model configurable
-   via `GEMINI_MODEL`, defaults to `gemini-2.5-flash`). The image + a
+   via `GEMINI_MODEL`, defaults to `gemini-flash-latest`). The image + a
    prompt describing the exact allowed values are sent to Gemini, which is
    asked to return JSON only (both via prompt instructions and Gemini's
    `response_mime_type="application/json"` setting).
