@@ -6,8 +6,13 @@
  *   • File picker
  *
  * Flow: pick file → loading state (ItemImage preview + spinner) →
- *       mock tagged result chips via uploadItem(file) →
- *       "Add to Wardrobe" (logs to console, closes modal)
+ *       backend uploads + auto-tags in one request (uploadItem) →
+ *       tag chips shown → "Add to Wardrobe" closes the modal (the item is
+ *       already persisted server-side by this point — see api.js).
+ *
+ * Props:
+ *   userId     {string}    current user's id, sent with the upload
+ *   onUploaded {function}  called with the newly created item on success
  */
 
 import { useState, useRef } from 'react'
@@ -23,10 +28,11 @@ const TAG_CLASSES = {
   season:    'tag-chip season',
 }
 
-export default function UploadButton() {
+export default function UploadButton({ userId, onUploaded }) {
   const [open,       setOpen]       = useState(false)
   const [loading,    setLoading]    = useState(false)
   const [result,     setResult]     = useState(null)  // WardrobeItem | null
+  const [error,      setError]      = useState(null)
   const [previewUrl, setPreviewUrl] = useState(null)  // blob URL for preview
 
   const cameraInputRef = useRef(null)
@@ -35,6 +41,7 @@ export default function UploadButton() {
   function resetModal() {
     setLoading(false)
     setResult(null)
+    setError(null)
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     setPreviewUrl(null)
   }
@@ -45,19 +52,21 @@ export default function UploadButton() {
   }
 
   async function handleFile(file) {
-    if (!file) return
+    if (!file || !userId) return
 
     // Show preview immediately from blob URL
     const blobUrl = URL.createObjectURL(file)
     setPreviewUrl(blobUrl)
     setLoading(true)
     setResult(null)
+    setError(null)
 
     try {
-      const item = await uploadItem(file)
+      const item = await uploadItem(file, userId)
       setResult(item)
     } catch (err) {
       console.error('uploadItem failed:', err)
+      setError(err.message || 'Upload failed — please try again.')
     } finally {
       setLoading(false)
     }
@@ -70,7 +79,9 @@ export default function UploadButton() {
   }
 
   function handleAddToWardrobe() {
-    console.log('Added to wardrobe:', result)
+    // The item is already persisted server-side (uploadItem creates it in
+    // one step), so this just notifies the parent to add it to local state.
+    if (result) onUploaded?.(result)
     closeModal()
   }
 
@@ -189,6 +200,12 @@ export default function UploadButton() {
                       Analysing your item…
                     </p>
                   </>
+                )}
+
+                {error && (
+                  <div style={{ marginTop: 12, color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+                    {error}
+                  </div>
                 )}
               </div>
             )}

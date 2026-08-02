@@ -1,36 +1,79 @@
 import { createContext, useContext, useState, useEffect } from 'react'
+import { login as apiLogin, signup as apiSignup, getCurrentUser, setToken, getToken } from '../services/api.js'
 
 const AuthContext = createContext(null)
 
+const USER_KEY = 'wardrobe_user'
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
+  const [initializing, setInitializing] = useState(true)
 
-  // Initialize from localStorage on mount
+  // On mount: if a token is stored, verify it's still valid against the backend.
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('wardrobe_auth')
-      if (stored) {
-        setUser(JSON.parse(stored))
+    let cancelled = false
+
+    async function restoreSession() {
+      const token = getToken()
+      const storedUser = localStorage.getItem(USER_KEY)
+      if (!token || !storedUser) {
+        setInitializing(false)
+        return
       }
-    } catch (e) {
-      console.error('Failed to parse auth from localStorage', e)
+      // Optimistically show the cached user, then confirm with the server.
+      try {
+        setUser(JSON.parse(storedUser))
+      } catch {
+        /* ignore malformed cache */
+      }
+      try {
+        const freshUser = await getCurrentUser()
+        if (!cancelled) {
+          setUser(freshUser)
+          localStorage.setItem(USER_KEY, JSON.stringify(freshUser))
+        }
+      } catch {
+        // Token expired/invalid — log out silently.
+        if (!cancelled) {
+          setToken(null)
+          localStorage.removeItem(USER_KEY)
+          setUser(null)
+        }
+      } finally {
+        if (!cancelled) setInitializing(false)
+      }
     }
+
+    restoreSession()
+    return () => { cancelled = true }
   }, [])
 
-  const login = (userData) => {
-    // Add loggedIn flag if it's missing (as requested)
-    const normalizedUser = { ...userData, loggedIn: true }
-    setUser(normalizedUser)
-    localStorage.setItem('wardrobe_auth', JSON.stringify(normalizedUser))
+  function persistSession(token, userData) {
+    setToken(token)
+    localStorage.setItem(USER_KEY, JSON.stringify(userData))
+    setUser(userData)
   }
 
-  const logout = () => {
+  async function login(email, password) {
+    const { token, user: userData } = await apiLogin(email, password)
+    persistSession(token, userData)
+    return userData
+  }
+
+  async function signup(username, email, password) {
+    const { token, user: userData } = await apiSignup(username, email, password)
+    persistSession(token, userData)
+    return userData
+  }
+
+  function logout() {
+    setToken(null)
+    localStorage.removeItem(USER_KEY)
     setUser(null)
-    localStorage.removeItem('wardrobe_auth')
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, logout }}>
+    <AuthContext.Provider value={{ user, initializing, login, signup, logout }}>
       {children}
     </AuthContext.Provider>
   )

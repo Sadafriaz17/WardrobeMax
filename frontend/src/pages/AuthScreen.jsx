@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
-import { login, signup } from '../services/api.js'
 import { useAuth } from '../context/AuthContext.jsx'
 
 export default function AuthScreen({ mode = 'login' }) {
   const navigate = useNavigate()
   const auth = useAuth()
-  
+
   const isLogin = mode === 'login'
-  
+
   const [name, setName]         = useState('')
   const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
@@ -20,17 +19,13 @@ export default function AuthScreen({ mode = 'login' }) {
     e.preventDefault()
     setLoading(true)
     setError(null)
-    
+
     try {
-      let res
       if (isLogin) {
-        res = await login(email, password)
+        await auth.login(email, password)
       } else {
-        res = await signup(name, email, password)
+        await auth.signup(name, email, password)
       }
-      
-      // Update global auth state
-      auth.login(res.user)
       // On success, go to closet
       navigate('/closet', { replace: true })
     } catch (err) {
@@ -104,8 +99,14 @@ export default function AuthScreen({ mode = 'login' }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              minLength={isLogin ? undefined : 8}
               disabled={loading}
             />
+            {!isLogin && (
+              <p style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4 }}>
+                At least 8 characters.
+              </p>
+            )}
           </div>
 
           {error && (

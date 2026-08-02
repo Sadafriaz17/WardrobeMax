@@ -1,168 +1,174 @@
 /**
- * api.js — WardrobeMax data layer
+ * api.js — WardrobeMax data layer, wired to the real FastAPI backend.
  *
- * Each function returns mock data now.
- * To switch to the live backend: delete the MOCK block → uncomment REAL block
- * → set VITE_API_BASE_URL in your .env file.
- *
- * All return types match /shared/contracts schemas exactly.
+ * Base URL comes from VITE_API_BASE_URL (see .env.example). All requests
+ * that need auth attach the JWT from localStorage automatically.
  */
 
-// ── Mock data imports (read-only; never modify /shared) ──────────────────────
-import mockWardrobe        from '../../../shared/mock-data/mock_wardrobe.json'
-import mockChatbotResponse from '../../../shared/mock-data/mock_chatbot_response.json'
-import mockTryOnResponse   from '../../../shared/mock-data/mock_tryon_response.json'
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// ── Auth token helpers ──────────────────────────────────────────────────────
+const TOKEN_KEY = 'wardrobe_token'
 
-/** Simulate network latency in mock mode. */
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-// ── getWardrobe ───────────────────────────────────────────────────────────────
-
-/**
- * Returns the user's wardrobe items.
- * @returns {Promise<Array<{
- *   id: string,
- *   image_url: string,
- *   type: string,
- *   color: string,
- *   formality: 'casual'|'semi-formal'|'formal',
- *   season: 'summer'|'winter'|'all-season'
- * }>>}
- */
-export async function getWardrobe() {
-  // MOCK ─────────────────────────────────────────────────────────────────────
-  await delay(300)
-  return mockWardrobe
-
-  // REAL (delete mock block above, uncomment below, set VITE_API_BASE_URL) ──
-  // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/wardrobe`)
-  // if (!res.ok) throw new Error(`getWardrobe failed: ${res.status}`)
-  // return res.json()
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY)
+}
+export function setToken(token) {
+  if (token) localStorage.setItem(TOKEN_KEY, token)
+  else localStorage.removeItem(TOKEN_KEY)
 }
 
-// ── uploadItem ────────────────────────────────────────────────────────────────
-
-/**
- * Uploads a clothing photo and returns a tagged WardrobeItem.
- * @param {File} file
- * @returns {Promise<{
- *   id: string,
- *   image_url: string,
- *   type: string,
- *   color: string,
- *   formality: 'casual'|'semi-formal'|'formal',
- *   season: 'summer'|'winter'|'all-season'
- * }>}
- */
-export async function uploadItem(file) {
-  // MOCK ─────────────────────────────────────────────────────────────────────
-  await delay(1200)
-  // Deterministic mock result — always same schema shape
-  const mockResult = {
-    id:        `item_${Date.now()}`,
-    image_url: URL.createObjectURL(file),
-    type:      'shirt',
-    color:     'ivory',
-    formality: 'semi-formal',
-    season:    'all-season',
+// ── Core request helper ──────────────────────────────────────────────────────
+async function request(path, { method = 'GET', body, isForm = false, auth = false } = {}) {
+  const headers = {}
+  if (!isForm && body !== undefined) headers['Content-Type'] = 'application/json'
+  if (auth) {
+    const token = getToken()
+    if (token) headers['Authorization'] = `Bearer ${token}`
   }
-  return mockResult
 
-  // REAL (delete mock block above, uncomment below, set VITE_API_BASE_URL) ──
-  // const body = new FormData()
-  // body.append('image', file)
-  // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/wardrobe`, {
-  //   method: 'POST',
-  //   body,
-  // })
-  // if (!res.ok) throw new Error(`uploadItem failed: ${res.status}`)
-  // return res.json()
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+  })
+
+  if (!res.ok) {
+    let detail = `${method} ${path} failed: ${res.status}`
+    try {
+      const errBody = await res.json()
+      if (errBody?.detail) detail = typeof errBody.detail === 'string' ? errBody.detail : detail
+    } catch {
+      /* ignore non-JSON error bodies */
+    }
+    throw new Error(detail)
+  }
+
+  if (res.status === 204) return null
+  return res.json()
 }
 
-// ── getRecommendation ─────────────────────────────────────────────────────────
-
-/**
- * Requests an outfit recommendation for a given occasion.
- * @param {string} occasion  e.g. "job interview", "date night"
- * @returns {Promise<{
- *   occasion: string,
- *   outfit: { top: string|null, bottom: string|null, shoes: string|null, accessory: string|null },
- *   reasoning: string
- * }>}
- */
-export async function getRecommendation(occasion) {
-  // MOCK ─────────────────────────────────────────────────────────────────────
-  await delay(900)
-  // Return mock with the requested occasion reflected back
-  return { ...mockChatbotResponse, occasion }
-
-  // REAL (delete mock block above, uncomment below, set VITE_API_BASE_URL) ──
-  // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/chatbot/recommend`, {
-  //   method: 'POST',
-  //   headers: { 'Content-Type': 'application/json' },
-  //   body: JSON.stringify({ occasion }),
-  // })
-  // if (!res.ok) throw new Error(`getRecommendation failed: ${res.status}`)
-  // return res.json()
+/** Resolve a possibly-relative image URL (e.g. "/static/uploads/x.jpg") against the API base. */
+export function resolveImageUrl(url) {
+  if (!url) return url
+  if (/^(https?:|blob:|data:)/.test(url)) return url
+  return `${BASE_URL}${url}`
 }
 
-// ── getTryOn ──────────────────────────────────────────────────────────────────
+// ── Auth ─────────────────────────────────────────────────────────────────────
 
 /**
- * Sends a person photo + garment URLs to the virtual try-on endpoint.
- * @param {string}   personUrl    URL of the user's photo
- * @param {string[]} garmentUrls  URLs of garment images to composite
- * @returns {Promise<{ result_image_url: string }>}
- */
-export async function getTryOn(personUrl, garmentUrls) {
-  // MOCK ─────────────────────────────────────────────────────────────────────
-  await delay(2000)
-  return mockTryOnResponse
-
-  // REAL (delete mock block above, uncomment below, set VITE_API_BASE_URL) ──
-  // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/tryon`, {
-  //   method: 'POST',
-  //   headers: { 'Content-Type': 'application/json' },
-  //   body: JSON.stringify({
-  //     person_image_url:   personUrl,
-  //     garment_image_urls: garmentUrls,
-  //   }),
-  // })
-  // if (!res.ok) throw new Error(`getTryOn failed: ${res.status}`)
-  // return res.json()
-}
-
-// ── Authentication (Mock) ─────────────────────────────────────────────────────
-
-/**
- * Simulates a login request.
+ * @param {string} username
  * @param {string} email
  * @param {string} password
- * @returns {Promise<{ token: string, user: { name: string, email: string } }>}
+ * @returns {Promise<{token: string, user: {user_id: string, username: string, email: string}}>}
+ */
+export async function signup(username, email, password) {
+  const res = await request('/api/auth/signup', {
+    method: 'POST',
+    body: { username, email, password },
+  })
+  return { token: res.access_token, user: res.user }
+}
+
+/**
+ * @param {string} email
+ * @param {string} password
+ * @returns {Promise<{token: string, user: {user_id: string, username: string, email: string}}>}
  */
 export async function login(email, password) {
-  await delay(800)
-  if (!email || !password) throw new Error('Email and password required')
-  return {
-    token: 'mock-jwt-token-123',
-    user: { name: 'Demo User', email },
-  }
+  const res = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email, password },
+  })
+  return { token: res.access_token, user: res.user }
+}
+
+/** Fetch the current user's profile using the stored token. */
+export async function getCurrentUser() {
+  return request('/api/users/me', { auth: true })
+}
+
+// ── Wardrobe ─────────────────────────────────────────────────────────────────
+
+/**
+ * @param {string} userId
+ * @returns {Promise<Array<{id,image_url,type,color,formality,season}>>}
+ */
+export async function getWardrobe(userId) {
+  const items = await request(`/api/wardrobe/${encodeURIComponent(userId)}`)
+  return items.map((item) => ({ ...item, image_url: resolveImageUrl(item.image_url) }))
 }
 
 /**
- * Simulates a signup request.
- * @param {string} name
- * @param {string} email
- * @param {string} password
- * @returns {Promise<{ token: string, user: { name: string, email: string } }>}
+ * Uploads a clothing photo. The backend auto-tags and persists it in one step.
+ * @param {File} file
+ * @param {string} userId
  */
-export async function signup(name, email, password) {
-  await delay(800)
-  if (!name || !email || !password) throw new Error('All fields required')
-  return {
-    token: 'mock-jwt-token-123',
-    user: { name, email },
-  }
+export async function uploadItem(file, userId) {
+  const body = new FormData()
+  body.append('image', file)
+  body.append('user_id', userId)
+  const item = await request('/api/wardrobe/upload', { method: 'POST', body, isForm: true })
+  return { ...item, image_url: resolveImageUrl(item.image_url) }
+}
+
+/** Edit any subset of a wardrobe item's fields. */
+export async function updateItem(itemId, updates) {
+  const item = await request(`/api/wardrobe/${itemId}`, { method: 'PATCH', body: updates })
+  return { ...item, image_url: resolveImageUrl(item.image_url) }
+}
+
+export async function deleteItem(itemId) {
+  return request(`/api/wardrobe/${itemId}`, { method: 'DELETE' })
+}
+
+// ── AI Stylist ───────────────────────────────────────────────────────────────
+
+/**
+ * @param {string} occasion
+ * @param {string} userId
+ * @returns {Promise<{occasion, outfit: {top,bottom,shoes,accessory}, reasoning, recommendation_id}>}
+ */
+export async function getRecommendation(occasion, userId) {
+  return request('/api/chat/recommend', {
+    method: 'POST',
+    body: { occasion, user_id: userId },
+  })
+}
+
+// ── Virtual Try-On ───────────────────────────────────────────────────────────
+
+/** Upload an arbitrary photo (e.g. the user's person photo) and get back its URL. */
+export async function uploadPhoto(file) {
+  const body = new FormData()
+  body.append('image', file)
+  const res = await request('/api/upload', { method: 'POST', body, isForm: true })
+  return resolveImageUrl(res.url)
+}
+
+/**
+ * @param {string} personImageUrl   Server-hosted URL (from uploadPhoto)
+ * @param {string[]} garmentItemIds Wardrobe item ids to composite
+ * @param {string} userId
+ * @returns {Promise<{result_image_url: string}>}
+ */
+export async function getTryOn(personImageUrl, garmentItemIds, userId) {
+  // The backend stores absolute-resolved URLs as image_url on wardrobe items,
+  // but expects the raw stored path back; strip the API base if present.
+  const stripBase = (url) => url.replace(BASE_URL, '')
+  const res = await request('/api/tryon', {
+    method: 'POST',
+    body: {
+      user_id: userId,
+      person_image_url: stripBase(personImageUrl),
+      wardrobe_item_ids: garmentItemIds,
+    },
+  })
+  return { ...res, result_image_url: resolveImageUrl(res.result_image_url) }
+}
+
+export async function getTryOnHistory(userId) {
+  const items = await request(`/api/tryon/${encodeURIComponent(userId)}`)
+  return items.map((i) => ({ ...i, result_image_url: resolveImageUrl(i.result_image_url) }))
 }

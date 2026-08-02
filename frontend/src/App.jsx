@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Routes, Route, NavLink, useNavigate, useLocation, Navigate } from 'react-router-dom'
+import { useState, useEffect, useCallback } from 'react'
+import { Routes, Route, NavLink, Link, useNavigate, Navigate } from 'react-router-dom'
 import { Shirt, MessageCircle, Sparkles } from 'lucide-react'
 import LandingPage   from './pages/LandingPage.jsx'
 import AuthScreen    from './pages/AuthScreen.jsx'
@@ -8,14 +8,16 @@ import UploadButton  from './components/UploadButton.jsx'
 import ChatScreen    from './components/ChatScreen.jsx'
 import TryOnScreen   from './components/TryOnScreen.jsx'
 import UserMenu      from './components/UserMenu.jsx'
+import { useAuth } from './context/AuthContext.jsx'
+import { getWardrobe } from './services/api.js'
 
 // ── Top Bar ───────────────────────────────────────────────────────────────────
 function TopBar() {
   return (
     <header className="top-bar" role="banner">
-      <h1 className="wordmark">
+      <Link to="/" className="wordmark" style={{ textDecoration: 'none' }}>
         Wardrobe<em>Max</em>
-      </h1>
+      </Link>
       <UserMenu />
     </header>
   )
@@ -61,12 +63,61 @@ function AppShell({ children }) {
   )
 }
 
-// ── Closet Screen ─────────────────────────────────────────────────────────────
+// ── Full-page loader (shown while session restore is in flight) ─────────────
+function FullPageLoader() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
+      <span className="spinner spinner-camel" aria-label="Loading" />
+    </div>
+  )
+}
+
+// ── Route guard — redirect to /login if not authenticated ───────────────────
+function ProtectedRoute({ children }) {
+  const { user, initializing } = useAuth()
+  if (initializing) return <FullPageLoader />
+  if (!user) return <Navigate to="/login" replace />
+  return children
+}
+
+// ── Closet Screen — owns wardrobe state so uploads/edits/deletes stay in sync ─
 function ClosetScreen() {
+  const { user } = useAuth()
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  const refresh = useCallback(() => {
+    if (!user) return
+    setLoading(true)
+    getWardrobe(user.user_id)
+      .then(setItems)
+      .catch((err) => console.error('getWardrobe failed:', err))
+      .finally(() => setLoading(false))
+  }, [user])
+
+  useEffect(() => { refresh() }, [refresh])
+
+  function handleUploaded(newItem) {
+    setItems((prev) => [newItem, ...prev])
+  }
+
+  function handleUpdated(updatedItem) {
+    setItems((prev) => prev.map((i) => (i.id === updatedItem.id ? updatedItem : i)))
+  }
+
+  function handleDeleted(itemId) {
+    setItems((prev) => prev.filter((i) => i.id !== itemId))
+  }
+
   return (
     <>
-      <WardrobeGrid />
-      <UploadButton />
+      <WardrobeGrid
+        items={items}
+        loading={loading}
+        onUpdated={handleUpdated}
+        onDeleted={handleDeleted}
+      />
+      <UploadButton userId={user?.user_id} onUploaded={handleUploaded} />
     </>
   )
 }
@@ -77,34 +128,40 @@ export default function App() {
     <Routes>
       {/* Landing page — no app shell, no bottom nav */}
       <Route path="/" element={<LandingPage />} />
-      
+
       {/* Auth screens — no app shell */}
       <Route path="/login" element={<AuthScreen mode="login" />} />
       <Route path="/signup" element={<AuthScreen mode="signup" />} />
 
-      {/* App screens — all share TopBar + BottomNav */}
+      {/* App screens — all share TopBar + BottomNav, all require auth */}
       <Route
         path="/closet"
         element={
-          <AppShell>
-            <ClosetScreen />
-          </AppShell>
+          <ProtectedRoute>
+            <AppShell>
+              <ClosetScreen />
+            </AppShell>
+          </ProtectedRoute>
         }
       />
       <Route
         path="/stylist"
         element={
-          <AppShell>
-            <ChatScreen />
-          </AppShell>
+          <ProtectedRoute>
+            <AppShell>
+              <ChatScreen />
+            </AppShell>
+          </ProtectedRoute>
         }
       />
       <Route
         path="/try-on"
         element={
-          <AppShell>
-            <TryOnScreen />
-          </AppShell>
+          <ProtectedRoute>
+            <AppShell>
+              <TryOnScreen />
+            </AppShell>
+          </ProtectedRoute>
         }
       />
 

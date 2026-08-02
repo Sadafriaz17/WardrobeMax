@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import ItemImage from '../components/ItemImage.jsx'
 import UserMenu from '../components/UserMenu.jsx'
+import HeroBackground3D from '../components/HeroBackground3D.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 
 // Direct import — illustrative/decorative only (not app data flow)
@@ -126,6 +127,7 @@ function LandingNav() {
 function HeroSection() {
   return (
     <section className="lp-hero" aria-label="Hero">
+      <HeroBackground3D />
       <div className="lp-hero-inner">
         {/* Text column */}
         <div className="lp-hero-text">
