@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
-import { LogOut } from 'lucide-react'
+import { LogOut, Settings } from 'lucide-react'
 
 export default function UserMenu() {
   const { user, logout } = useAuth()
@@ -31,6 +31,11 @@ export default function UserMenu() {
     setIsOpen(false)
   }
 
+  function handleEditProfile() {
+    navigate('/profile')
+    setIsOpen(false)
+  }
+
   return (
     <div className="user-menu-container" ref={menuRef}>
       <button
@@ -47,6 +52,10 @@ export default function UserMenu() {
           <div className="user-dropdown-item" style={{ opacity: 0.7, cursor: 'default' }}>
             {user.username || user.email}
           </div>
+          <button className="user-dropdown-item" onClick={handleEditProfile} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Settings size={14} strokeWidth={2} />
+            Edit profile
+          </button>
           <button className="user-dropdown-item" onClick={handleLogout} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <LogOut size={14} strokeWidth={2} />
             Log out

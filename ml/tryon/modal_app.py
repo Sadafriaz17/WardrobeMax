@@ -34,10 +34,30 @@ GUIDANCE_SCALE = 2.5
 IMAGE_SIZE = (768, 1024)  # (width, height) -- CatVTON's trained resolution
 
 # The contract allows multiple garment_image_urls but the underlying model
-# only accepts one garment per call, so we composite sequentially and guess
-# a slot order since the contract carries no garment type. Same heuristic
-# as the Stage A stub in tryon.py.
+# only accepts one garment per call, so we composite sequentially. If the
+# request includes garment_types (optional, not part of the published JSON
+# contract -- see tryon.py's get_tryon_result() for why), each garment's
+# real type picks the right region; otherwise this positional order is the
+# fallback, same heuristic as the Stage A stub in tryon.py.
 _CLOTH_TYPE_BY_INDEX = ["upper", "lower", "overall"]
+
+_TYPE_TO_CLOTH_TYPE = {
+    "dress": "overall", "gown": "overall", "jumpsuit": "overall",
+    "romper": "overall", "onesie": "overall", "overall": "overall",
+    "shirt": "upper", "t-shirt": "upper", "tshirt": "upper", "blouse": "upper",
+    "sweater": "upper", "blazer": "upper", "jacket": "upper", "top": "upper",
+    "hoodie": "upper", "cardigan": "upper", "coat": "upper",
+    "jeans": "lower", "trousers": "lower", "pants": "lower", "skirt": "lower",
+    "shorts": "lower", "leggings": "lower",
+}
+
+
+def _cloth_type_for(garment_type, index):
+    if garment_type:
+        mapped = _TYPE_TO_CLOTH_TYPE.get(garment_type.strip().lower())
+        if mapped:
+            return mapped
+    return _CLOTH_TYPE_BY_INDEX[min(index, len(_CLOTH_TYPE_BY_INDEX) - 1)]
 
 weights_volume = modal.Volume.from_name("catvton-weights", create_if_missing=True)
 
@@ -72,7 +92,11 @@ image = (
     .pip_install(
         "accelerate",
         "diffusers==0.31.0",
-        "transformers",
+        # Pinned: unpinned resolves to transformers>=5, which requires
+        # torch>=2.4 and silently disables its torch integration against our
+        # pinned torch==2.1.2 (needed for detectron2 compatibility) -- breaks
+        # CLIPImageProcessor/StableDiffusionSafetyChecker at import time.
+        "transformers==4.46.3",
         "numpy<2",
         "opencv-python-headless",
         "pillow",
@@ -82,6 +106,10 @@ image = (
         "tqdm",
         "huggingface_hub",
         "omegaconf",
+        # densepose's data/video module imports av (PyAV) even though we
+        # never touch video features -- part of the Space's own
+        # requirements.txt, easy to miss when trimming to the core pipeline.
+        "av",
         "fvcore",
         "cloudpickle",
         "pycocotools",
@@ -109,6 +137,11 @@ image = (
 class TryOnRequest(BaseModel):
     person_image_url: str
     garment_image_urls: list[str]
+    # Optional, not part of the published /shared/contracts/tryon_api
+    # JSON schema (which only carries image URLs) -- see tryon.py's
+    # get_tryon_result() docstring. Additive/backward-compatible: omitted,
+    # the positional heuristic applies as before.
+    garment_types: list[str] | None = None
 
 
 @app.cls(
@@ -148,6 +181,13 @@ class CatVTONService:
             weight_dtype=_torch.float16,
             device="cuda",
             use_tf32=True,
+            # This is a private dev/test deployment, not a public product --
+            # the bundled SD safety checker (from booksforcharlie/stable-
+            # diffusion-inpainting) is known to false-positive frequently on
+            # benign photos (bare arms/torso, certain poses), silently
+            # swapping the real result for a static NSFW placeholder image.
+            # Revisit before this is ever exposed beyond the team.
+            skip_safety_check=True,
         )
         self.automasker = AutoMasker(
             densepose_ckpt=os.path.join(CATVTON_LOCAL_DIR, "DensePose"),
@@ -185,10 +225,12 @@ class CatVTONService:
         person_bytes = requests.get(request.person_image_url, timeout=30).content
         result_image = Image.open(io.BytesIO(person_bytes)).convert("RGB")
 
+        garment_types = request.garment_types or []
         for i, cloth_url in enumerate(request.garment_image_urls):
             cloth_bytes = requests.get(cloth_url, timeout=30).content
             cloth_image = Image.open(io.BytesIO(cloth_bytes)).convert("RGB")
-            cloth_type = _CLOTH_TYPE_BY_INDEX[min(i, len(_CLOTH_TYPE_BY_INDEX) - 1)]
+            garment_type = garment_types[i] if i < len(garment_types) else None
+            cloth_type = _cloth_type_for(garment_type, i)
             result_image = self._run_one(result_image, cloth_image, cloth_type, seed=42)
 
         buf = io.BytesIO()

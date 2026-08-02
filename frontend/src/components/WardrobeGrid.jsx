@@ -16,7 +16,8 @@
  */
 
 import { useState, useMemo } from 'react'
-import { Pencil, Trash2, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Pencil, Trash2, X, Check, Sparkles } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import { updateItem, deleteItem } from '../services/api.js'
 
@@ -186,9 +187,14 @@ function EditItemModal({ item, onClose, onSaved }) {
 
 // ── Main grid ─────────────────────────────────────────────────────────────────
 export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
+  const navigate = useNavigate()
   const [filter, setFilter] = useState('All')
   const [editingItem, setEditingItem] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
+
+  // Direct try-on: pick items here and skip the stylist chat entirely.
+  const [pickMode, setPickMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState(new Set())
 
   // Unique types for filter chips
   const types = useMemo(
@@ -229,6 +235,31 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
     }
   }
 
+  function togglePickMode() {
+    setPickMode((on) => !on)
+    setSelectedIds(new Set())
+  }
+
+  function toggleSelected(itemId) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(itemId)) next.delete(itemId)
+      else next.add(itemId)
+      return next
+    })
+  }
+
+  function handleTryOnSelected() {
+    const selectedItems = items.filter((i) => selectedIds.has(i.id))
+    if (!selectedItems.length) return
+    navigate('/try-on', {
+      state: {
+        garmentItemIds: selectedItems.map((i) => i.id),
+        garmentUrls: selectedItems.map((i) => i.image_url),
+      },
+    })
+  }
+
   return (
     <div id="wardrobe-screen">
       {/* Today's Pick — only in All view */}
@@ -261,6 +292,17 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
             {filter === 'All' ? 'My Wardrobe' : filter.charAt(0).toUpperCase() + filter.slice(1)}
           </h2>
         </div>
+        {!loading && items.length > 0 && (
+          <button
+            type="button"
+            id="wardrobe-pick-toggle"
+            className={pickMode ? 'btn-primary' : 'btn-secondary'}
+            onClick={togglePickMode}
+            style={{ padding: '6px 14px', fontSize: 13 }}
+          >
+            {pickMode ? 'Cancel' : 'Try on\u2026'}
+          </button>
+        )}
       </div>
 
       {/* Grid */}
@@ -274,62 +316,116 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
           ? Array.from({ length: 8 }).map((_, i) => (
               <SkeletonTile key={i} />
             ))
-          : visible.map((item) => (
-              <article
-                key={item.id}
-                className="item-tile"
-                role="listitem"
-                aria-label={`${item.color} ${item.type}, ${item.formality}`}
-                tabIndex={0}
-                style={{ position: 'relative' }}
-              >
-                <ItemImage
-                  src={item.image_url}
-                  alt={`${item.color} ${item.type}`}
-                  monogram={item.type.slice(0, 2).toUpperCase()}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-                <span className="tile-badge">{item.formality}</span>
-
-                {/* Edit / delete overlay controls */}
-                <div
+          : visible.map((item) => {
+              const selected = selectedIds.has(item.id)
+              return (
+                <article
+                  key={item.id}
+                  className="item-tile"
+                  role={pickMode ? 'button' : 'listitem'}
+                  aria-label={
+                    pickMode
+                      ? `${selected ? 'Deselect' : 'Select'} ${item.color} ${item.type} for try-on`
+                      : `${item.color} ${item.type}, ${item.formality}`
+                  }
+                  aria-pressed={pickMode ? selected : undefined}
+                  tabIndex={0}
+                  onClick={pickMode ? () => toggleSelected(item.id) : undefined}
                   style={{
-                    position: 'absolute', top: 8, left: 8, display: 'flex', gap: 6,
+                    position: 'relative',
+                    cursor: pickMode ? 'pointer' : undefined,
+                    outline: selected ? '2px solid var(--camel)' : 'none',
+                    outlineOffset: -2,
+                    borderRadius: 'inherit',
                   }}
                 >
-                  <button
-                    type="button"
-                    aria-label={`Edit ${item.color} ${item.type}`}
-                    onClick={() => setEditingItem(item)}
-                    style={{
-                      width: 28, height: 28, borderRadius: '50%', border: 'none',
-                      background: 'var(--glass-bg-2)', backdropFilter: 'var(--glass-blur)',
-                      display: 'grid', placeItems: 'center', cursor: 'pointer',
-                      boxShadow: 'var(--shadow-sm)',
-                    }}
-                  >
-                    <Pencil size={13} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${item.color} ${item.type}`}
-                    onClick={() => handleDelete(item.id)}
-                    disabled={deletingId === item.id}
-                    style={{
-                      width: 28, height: 28, borderRadius: '50%', border: 'none',
-                      background: 'var(--glass-bg-2)', backdropFilter: 'var(--glass-blur)',
-                      display: 'grid', placeItems: 'center', cursor: 'pointer',
-                      boxShadow: 'var(--shadow-sm)',
-                    }}
-                  >
-                    {deletingId === item.id
-                      ? <span className="spinner" style={{ width: 12, height: 12, borderWidth: 2 }} />
-                      : <Trash2 size={13} strokeWidth={2} />}
-                  </button>
-                </div>
-              </article>
-            ))}
+                  <ItemImage
+                    src={item.image_url}
+                    alt={`${item.color} ${item.type}`}
+                    monogram={item.type.slice(0, 2).toUpperCase()}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                  <span className="tile-badge">{item.formality}</span>
+
+                  {pickMode ? (
+                    /* Selection checkmark */
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute', top: 8, left: 8,
+                        width: 26, height: 26, borderRadius: '50%',
+                        display: 'grid', placeItems: 'center',
+                        background: selected ? 'var(--camel)' : 'var(--glass-bg-2)',
+                        backdropFilter: 'var(--glass-blur)',
+                        boxShadow: 'var(--shadow-sm)',
+                        transition: 'background 0.15s ease',
+                      }}
+                    >
+                      {selected && <Check size={14} strokeWidth={3} color="white" />}
+                    </div>
+                  ) : (
+                    /* Edit / delete overlay controls */
+                    <div
+                      style={{
+                        position: 'absolute', top: 8, left: 8, display: 'flex', gap: 6,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Edit ${item.color} ${item.type}`}
+                        onClick={() => setEditingItem(item)}
+                        style={{
+                          width: 28, height: 28, borderRadius: '50%', border: 'none',
+                          background: 'var(--glass-bg-2)', backdropFilter: 'var(--glass-blur)',
+                          display: 'grid', placeItems: 'center', cursor: 'pointer',
+                          boxShadow: 'var(--shadow-sm)',
+                        }}
+                      >
+                        <Pencil size={13} strokeWidth={2} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${item.color} ${item.type}`}
+                        onClick={() => handleDelete(item.id)}
+                        disabled={deletingId === item.id}
+                        style={{
+                          width: 28, height: 28, borderRadius: '50%', border: 'none',
+                          background: 'var(--glass-bg-2)', backdropFilter: 'var(--glass-blur)',
+                          display: 'grid', placeItems: 'center', cursor: 'pointer',
+                          boxShadow: 'var(--shadow-sm)',
+                        }}
+                      >
+                        {deletingId === item.id
+                          ? <span className="spinner" style={{ width: 12, height: 12, borderWidth: 2 }} />
+                          : <Trash2 size={13} strokeWidth={2} />}
+                      </button>
+                    </div>
+                  )}
+                </article>
+              )
+            })}
       </div>
+
+      {/* Floating "try on selected" bar */}
+      {pickMode && selectedIds.size > 0 && (
+        <div
+          style={{
+            position: 'sticky', bottom: 84, zIndex: 5,
+            margin: '12px var(--sp-md) 0', display: 'flex', justifyContent: 'center',
+          }}
+        >
+          <button
+            type="button"
+            id="wardrobe-tryon-selected-btn"
+            className="btn-primary"
+            onClick={handleTryOnSelected}
+            style={{ boxShadow: 'var(--shadow-md, var(--shadow-sm))' }}
+          >
+            <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
+            Try on {selectedIds.size} item{selectedIds.size > 1 ? 's' : ''} →
+          </button>
+        </div>
+      )}
 
       {/* Empty state */}
       {!loading && visible.length === 0 && (

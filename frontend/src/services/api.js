@@ -63,10 +63,10 @@ export function resolveImageUrl(url) {
  * @param {string} password
  * @returns {Promise<{token: string, user: {user_id: string, username: string, email: string}}>}
  */
-export async function signup(username, email, password) {
+export async function signup(username, email, password, stylePreference = 'no_preference') {
   const res = await request('/api/auth/signup', {
     method: 'POST',
-    body: { username, email, password },
+    body: { username, email, password, style_preference: stylePreference },
   })
   return { token: res.access_token, user: res.user }
 }
@@ -87,6 +87,14 @@ export async function login(email, password) {
 /** Fetch the current user's profile using the stored token. */
 export async function getCurrentUser() {
   return request('/api/users/me', { auth: true })
+}
+
+/**
+ * Edit the current user's own profile (e.g. style_preference).
+ * @param {{ username?: string, style_preference?: 'feminine'|'masculine'|'no_preference' }} updates
+ */
+export async function updateProfile(updates) {
+  return request('/api/users/me', { method: 'PATCH', body: updates, auth: true })
 }
 
 // ── Wardrobe ─────────────────────────────────────────────────────────────────

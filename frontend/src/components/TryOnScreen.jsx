@@ -80,6 +80,12 @@ export default function TryOnScreen() {
     setError(null)
     try {
       const res = await getTryOn(personServerUrl, garmentItemIds, user.user_id)
+      // /api/tryon returns HTTP 201 even when the ML call itself failed --
+      // the real outcome is in res.status/res.error_message, not the HTTP
+      // status code, so a successful fetch() doesn't mean a successful try-on.
+      if (res.status === 'failed') {
+        throw new Error(res.error_message || 'Try-on failed — please try again.')
+      }
       setResultUrl(res.result_image_url)
     } catch (err) {
       console.error('getTryOn failed:', err)

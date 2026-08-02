@@ -5,7 +5,11 @@ Owns the occasion-aware outfit recommendation chatbot.
 ## Function signature to expose
 
 ```python
-def recommend_outfit(occasion: str, wardrobe: list[dict]) -> dict:
+def recommend_outfit(
+    occasion: str,
+    wardrobe: list[dict],
+    style_preference: str | None = None,
+) -> dict:
     """
     Takes the occasion string and the current wardrobe (list of items
     matching /shared/contracts/wardrobe_item.schema.json) and returns a
@@ -27,8 +31,27 @@ directly as a Python function (no HTTP server needed) from FastAPI:
 ```python
 from ml.chatbot.chatbot import recommend_outfit
 
-result = recommend_outfit(occasion, wardrobe_items)
+result = recommend_outfit(occasion, wardrobe_items, style_preference="feminine")
 ```
+
+### `style_preference` and one-piece garments (dresses)
+
+`style_preference` is optional -- one of `"feminine"`, `"masculine"`,
+`"no_preference"`, or omitted (same as `"no_preference"`). It's a soft hint
+used to weigh a one-piece garment (dress/jumpsuit) against separates
+(top + bottom), **not a hard rule**: explicit cues in the occasion text
+itself (e.g. "I want to wear a dress tonight") always win over it. Whether
+a dress is picked at all still depends on it actually existing in the
+wardrobe and fitting the occasion -- this never invents a dress that isn't
+there.
+
+The contract's `outfit` shape has no dedicated slot for a one-piece
+garment. When one is chosen, its id goes in `top` with `bottom` left
+`null`, and `reasoning` says so explicitly (e.g. "a full dress, so no
+separate bottom is needed") -- callers that need to distinguish "a top" from
+"a full dress" should check the picked item's own `type` field (already
+available since it's from the caller's wardrobe list), not infer it from
+which slot it landed in.
 
 Backed by the **Gemini API** (free tier), called via the `google-genai` SDK
 with structured output (`response_schema`) so the model is constrained to

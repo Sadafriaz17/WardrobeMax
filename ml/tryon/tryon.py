@@ -33,11 +33,35 @@ REQUEST_TIMEOUT_S = float(os.environ.get("TRYON_TIMEOUT_S", "120"))
 NUM_INFERENCE_STEPS = int(os.environ.get("TRYON_INFERENCE_STEPS", "30"))
 TRYON_ENDPOINT_URL = os.environ.get("TRYON_ENDPOINT_URL", "").strip()
 
-# The Space only accepts one garment + a garment "slot" per call. The
-# contract doesn't carry garment type, so multiple garment_image_urls are
-# applied sequentially in this assumed slot order, each compositing onto
-# the previous result.
+# The Space only accepts one garment + a garment "slot" per call, and
+# multiple garment_image_urls are applied sequentially, each compositing
+# onto the previous result. If the caller passes garment_types (see
+# _cloth_type_for), each garment's real type picks the correct slot; this
+# positional fallback is only used when type info isn't available.
 _CLOTH_TYPE_BY_INDEX = ["upper", "lower", "overall"]
+
+# Maps a wardrobe item's free-text `type` field to the Space's cloth_type
+# enum. Not exhaustive -- unrecognized types fall back to the positional
+# heuristic below, same as when no type is provided at all.
+_TYPE_TO_CLOTH_TYPE = {
+    "dress": "overall", "gown": "overall", "jumpsuit": "overall",
+    "romper": "overall", "onesie": "overall", "overall": "overall",
+    "shirt": "upper", "t-shirt": "upper", "tshirt": "upper", "blouse": "upper",
+    "sweater": "upper", "blazer": "upper", "jacket": "upper", "top": "upper",
+    "hoodie": "upper", "cardigan": "upper", "coat": "upper",
+    "jeans": "lower", "trousers": "lower", "pants": "lower", "skirt": "lower",
+    "shorts": "lower", "leggings": "lower",
+}
+
+
+def _cloth_type_for(garment_type: str | None, index: int) -> str:
+    """Real garment type wins when available and recognized; otherwise
+    fall back to the positional upper->lower->overall heuristic."""
+    if garment_type:
+        mapped = _TYPE_TO_CLOTH_TYPE.get(garment_type.strip().lower())
+        if mapped:
+            return mapped
+    return _CLOTH_TYPE_BY_INDEX[min(index, len(_CLOTH_TYPE_BY_INDEX) - 1)]
 
 
 def _blank_mask_path(size: tuple) -> str:
@@ -87,10 +111,24 @@ def _to_data_uri(local_path: str) -> str:
     return f"data:{mime};base64,{encoded}"
 
 
-def get_tryon_result(person_image_url: str, garment_image_urls: list[str]) -> dict:
+def get_tryon_result(
+    person_image_url: str,
+    garment_image_urls: list[str],
+    garment_types: list[str] | None = None,
+) -> dict:
     """
     Takes the request shape from /shared/contracts/tryon_api.schema.json and
     returns the response shape: {"result_image_url": str}.
+
+    garment_types is an optional parallel list (same length/order as
+    garment_image_urls) of each garment's wardrobe `type` (e.g. "dress",
+    "shirt", "jeans") -- not part of the published JSON contract, which only
+    carries image URLs, but callers that have this info (the backend
+    already looks up each wardrobe item to resolve its image_url) should
+    pass it so the correct body region is targeted per garment instead of
+    guessing by list position. Omit it (or pass None/a shorter list) and
+    the positional upper->lower->overall heuristic applies as before --
+    fully backward compatible.
 
     Dispatches to the Modal endpoint (Stage B) if TRYON_ENDPOINT_URL is set
     in the environment, otherwise falls back to the public-Space stub
@@ -105,18 +143,19 @@ def get_tryon_result(person_image_url: str, garment_image_urls: list[str]) -> di
         raise ValueError("garment_image_urls must not be empty")
 
     if TRYON_ENDPOINT_URL:
-        return _get_tryon_result_modal(person_image_url, garment_image_urls)
-    return _get_tryon_result_stub(person_image_url, garment_image_urls)
+        return _get_tryon_result_modal(person_image_url, garment_image_urls, garment_types)
+    return _get_tryon_result_stub(person_image_url, garment_image_urls, garment_types)
 
 
-def _get_tryon_result_modal(person_image_url: str, garment_image_urls: list[str]) -> dict:
+def _get_tryon_result_modal(
+    person_image_url: str, garment_image_urls: list[str], garment_types: list[str] | None
+) -> dict:
     """Stage B: POST to our deployed Modal endpoint."""
+    body = {"person_image_url": person_image_url, "garment_image_urls": garment_image_urls}
+    if garment_types:
+        body["garment_types"] = garment_types
     try:
-        response = requests.post(
-            TRYON_ENDPOINT_URL,
-            json={"person_image_url": person_image_url, "garment_image_urls": garment_image_urls},
-            timeout=REQUEST_TIMEOUT_S,
-        )
+        response = requests.post(TRYON_ENDPOINT_URL, json=body, timeout=REQUEST_TIMEOUT_S)
         response.raise_for_status()
     except requests.Timeout as exc:
         raise RuntimeError(
@@ -131,7 +170,9 @@ def _get_tryon_result_modal(person_image_url: str, garment_image_urls: list[str]
     return response.json()
 
 
-def _get_tryon_result_stub(person_image_url: str, garment_image_urls: list[str]) -> dict:
+def _get_tryon_result_stub(
+    person_image_url: str, garment_image_urls: list[str], garment_types: list[str] | None
+) -> dict:
     """Stage A: proxy to the public zhengchong/CatVTON Space. The Space
     returns a local temp file, not a hosted URL, so this stub encodes the
     result as a base64 data: URI rather than standing up storage of its
@@ -141,7 +182,8 @@ def _get_tryon_result_stub(person_image_url: str, garment_image_urls: list[str])
     result_path = None
 
     for i, cloth_url in enumerate(garment_image_urls):
-        cloth_type = _CLOTH_TYPE_BY_INDEX[min(i, len(_CLOTH_TYPE_BY_INDEX) - 1)]
+        garment_type = garment_types[i] if garment_types and i < len(garment_types) else None
+        cloth_type = _cloth_type_for(garment_type, i)
         try:
             result_path = _run_one(client, person_source, cloth_url, cloth_type, seed=42)
         except TimeoutError as exc:

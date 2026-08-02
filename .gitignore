@@ -10,5 +10,8 @@ venv/
 # Env
 .env
 
+# Backend runtime uploads (not source, not fixtures)
+backend/static/uploads/
+
 # Editor/OS
 .DS_Store

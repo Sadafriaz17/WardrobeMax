@@ -12,8 +12,15 @@ export default function AuthScreen({ mode = 'login' }) {
   const [name, setName]         = useState('')
   const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
+  const [stylePreference, setStylePreference] = useState('no_preference')
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState(null)
+
+  const STYLE_OPTIONS = [
+    { value: 'feminine', label: 'Feminine' },
+    { value: 'masculine', label: 'Masculine' },
+    { value: 'no_preference', label: 'No preference' },
+  ]
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -24,7 +31,7 @@ export default function AuthScreen({ mode = 'login' }) {
       if (isLogin) {
         await auth.login(email, password)
       } else {
-        await auth.signup(name, email, password)
+        await auth.signup(name, email, password, stylePreference)
       }
       // On success, go to closet
       navigate('/closet', { replace: true })
@@ -108,6 +115,32 @@ export default function AuthScreen({ mode = 'login' }) {
               </p>
             )}
           </div>
+
+          {!isLogin && (
+            <div className="form-group">
+              <label className="form-label">STYLE PREFERENCE</label>
+              <p style={{ fontSize: 12, color: 'var(--ink-3)', margin: '0 0 8px' }}>
+                Helps the AI Stylist lean toward dresses vs. separates — you
+                can always steer it differently in chat.
+              </p>
+              <div role="radiogroup" aria-label="Style preference" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {STYLE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={stylePreference === opt.value}
+                    onClick={() => setStylePreference(opt.value)}
+                    disabled={loading}
+                    className={stylePreference === opt.value ? 'btn-primary' : 'btn-secondary'}
+                    style={{ padding: '6px 14px', fontSize: 13 }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {error && (
             <div style={{ color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>

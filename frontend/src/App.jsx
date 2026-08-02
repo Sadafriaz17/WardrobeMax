@@ -7,6 +7,7 @@ import WardrobeGrid  from './components/WardrobeGrid.jsx'
 import UploadButton  from './components/UploadButton.jsx'
 import ChatScreen    from './components/ChatScreen.jsx'
 import TryOnScreen   from './components/TryOnScreen.jsx'
+import ProfileScreen from './pages/ProfileScreen.jsx'
 import UserMenu      from './components/UserMenu.jsx'
 import { useAuth } from './context/AuthContext.jsx'
 import { getWardrobe } from './services/api.js'
@@ -160,6 +161,16 @@ export default function App() {
           <ProtectedRoute>
             <AppShell>
               <TryOnScreen />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <ProfileScreen />
             </AppShell>
           </ProtectedRoute>
         }

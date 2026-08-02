@@ -1,112 +1,136 @@
 """
-app/ml_stubs.py — deterministic stand-ins for the three ML services described
-in /ml/*/README.md, so the API is fully functional end-to-end today.
+app/ml_stubs.py — integration seam for the three ML services.
 
-Each function's signature and return shape matches its README exactly, so a
-teammate can drop in the real implementation (Gemini/Ollama for tagging +
-chatbot, CatVTON-over-ngrok for try-on) by replacing the function body only —
-nothing in main.py needs to change.
+    ml/tagging  -> tag_image(image_bytes) -> dict                       [real, see below]
+    ml/chatbot  -> recommend_outfit(occasion, wardrobe) -> dict         [real, see below]
+    ml/tryon    -> generate_tryon(person_image_url, garment_image_urls) -> dict  [real, see below]
 
-    ml/tagging  -> tag_image(image_bytes) -> dict
-    ml/chatbot  -> recommend_outfit(occasion, wardrobe) -> dict
-    ml/tryon    -> generate_tryon(person_image_url, garment_image_urls) -> dict
+All three now delegate to the real implementations in /ml/tagging,
+/ml/chatbot, and /ml/tryon -- see those folders' READMEs for setup, API
+keys, and measured latency.
 """
-import hashlib
 import os
-from typing import Optional
+import sys
+import tempfile
+from pathlib import Path
 
 TAGGING_BACKEND_URL = os.getenv("TAGGING_BACKEND_URL")  # e.g. real Gemini service
 CHATBOT_BACKEND_URL = os.getenv("CHATBOT_BACKEND_URL")
 TRYON_BACKEND_URL = os.getenv("TRYON_BACKEND_URL")  # e.g. ngrok tunnel to CatVTON
 
-_TYPES = ["shirt", "t-shirt", "trousers", "jeans", "jacket", "dress", "skirt", "sneakers", "shoes"]
-_COLORS = ["black", "white", "navy", "ivory", "beige", "olive", "charcoal", "denim blue", "burgundy"]
-_FORMALITIES = ["casual", "semi-formal", "formal"]
-_SEASONS = ["summer", "winter", "all-season"]
+# This backend's own base URL, used to turn the relative paths it hands out
+# for uploaded photos (e.g. "/static/uploads/x.jpg") into absolute URLs the
+# real ml/tryon code can actually fetch.
+BACKEND_PUBLIC_URL = os.getenv("BACKEND_PUBLIC_URL", "http://localhost:8000")
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_REPO_ROOT / "ml" / "chatbot"))
+sys.path.insert(0, str(_REPO_ROOT / "ml" / "tryon"))
+sys.path.insert(0, str(_REPO_ROOT / "ml" / "tagging"))
 
-def _bucket(seed: str, options: list[str]) -> str:
-    """Deterministic pseudo-random pick so repeated uploads of the same file
-    always get the same tags (nicer for demos/tests than pure randomness)."""
-    digest = hashlib.sha256(seed.encode()).hexdigest()
-    return options[int(digest, 16) % len(options)]
+from dotenv import load_dotenv  # noqa: E402
+
+# chatbot.py / tryon.py / tag_image.py call load_dotenv() with no args,
+# which only checks the *current working directory* -- load all three
+# explicitly since this process runs from backend/, not ml/*.
+load_dotenv(_REPO_ROOT / "ml" / "chatbot" / ".env")
+load_dotenv(_REPO_ROOT / "ml" / "tryon" / ".env")
+load_dotenv(_REPO_ROOT / "ml" / "tagging" / ".env")
+
+from chatbot import recommend_outfit as _real_recommend_outfit  # noqa: E402
+from tryon import get_tryon_result as _real_get_tryon_result  # noqa: E402
+from tag_image import tag_image as _real_tag_image  # noqa: E402
+
+# ml/tagging's own allowed "season" values (spring, summer, fall, winter,
+# all-season) were drafted before being confirmed against the real
+# wardrobe_items.season DB enum (summer, winter, all-season only) -- see
+# ml/tagging/README.md's own note that this needs a whole-team contract
+# conversation, not a solo fix. Until that happens, normalize here so a
+# real Gemini response of e.g. "fall" doesn't hit a MySQL enum error.
+_SEASON_TO_DB_ENUM = {
+    "spring": "all-season",
+    "fall": "all-season",
+    "unknown": "all-season",
+}
 
 
 def tag_image(image_bytes: bytes) -> dict:
     """
-    STUB — replace with a real call to a vision model (Gemini API primary,
-    local Ollama vision model fallback, per ml/tagging/README.md).
-
-    Currently derives deterministic-but-varied tags from the image bytes so
-    uploads behave sensibly without a live ML backend.
+    Delegates to the real ml/tagging implementation (Gemini primary, Ollama
+    fallback). ml/tagging's tag_image() takes a file path or URL, not raw
+    bytes, so this writes the bytes to a temp file first.
     """
-    digest = hashlib.sha256(image_bytes).hexdigest()
-    return {
-        "type": _bucket(digest + "type", _TYPES),
-        "color": _bucket(digest + "color", _COLORS),
-        "formality": _bucket(digest + "formality", _FORMALITIES),
-        "season": _bucket(digest + "season", _SEASONS),
-    }
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+        tmp.write(image_bytes)
+        tmp_path = tmp.name
+    try:
+        tags = _real_tag_image(tmp_path)
+    finally:
+        os.unlink(tmp_path)
+
+    tags["season"] = _SEASON_TO_DB_ENUM.get(tags["season"], tags["season"])
+    return tags
 
 
-def recommend_outfit(occasion: str, wardrobe: list[dict]) -> dict:
+def recommend_outfit(occasion: str, wardrobe: list[dict], style_preference: str | None = None) -> dict:
+    """Delegates to the real ml/chatbot implementation (Gemini-backed)."""
+    return _real_recommend_outfit(occasion, wardrobe, style_preference=style_preference)
+
+
+def _resolve_public_url(url: str) -> str:
+    """Turn a relative path this backend hands out (e.g. "/static/uploads/x.jpg")
+    into an absolute URL via BACKEND_PUBLIC_URL. Absolute URLs pass through
+    unchanged (e.g. the wardrobe seed data's real https:// image URLs)."""
+    if url.startswith("/"):
+        return f"{BACKEND_PUBLIC_URL}{url}"
+    return url
+
+
+def generate_tryon(
+    person_image_url: str,
+    garment_image_urls: list[str],
+    garment_types: list[str] | None = None,
+) -> dict:
     """
-    STUB — replace with a real Gemini tool-calling call (ml/chatbot/README.md).
+    Delegates to the real ml/tryon implementation (get_tryon_result, see
+    ml/tryon/README.md for which stage -- HF Space stub or Modal -- is
+    currently active).
 
-    Rule-based fallback: maps the occasion text to a target formality, then
-    picks one item per role from the wardrobe that best matches it.
+    garment_types (optional, same order as garment_image_urls) is each
+    garment's wardrobe `type` (e.g. "dress", "shirt") -- lets ml/tryon
+    target the correct body region per garment instead of guessing by list
+    position. Pass the caller's already-resolved wardrobe item types.
+
+    person_image_url and garment_image_urls as stored/passed by this
+    backend can be relative paths (e.g. "/static/uploads/x.jpg", see
+    main.py's _save_upload) since the frontend strips the API base before
+    sending them. Resolve both to absolute URLs first, since ml/tryon
+    fetches them over HTTP.
+
+    BACKEND_PUBLIC_URL should point at a publicly reachable tunnel (e.g.
+    ngrok, matching the original plan in ml/tryon/README.md's stub notes)
+    when testing with real uploaded photos -- the public Hugging Face Space
+    (Stage A) or a deployed Modal endpoint (Stage B) can't reach into your
+    laptop's loopback interface. If it's still pointing at localhost (no
+    tunnel set up), we fall back to substituting a known-good public
+    stand-in *person* photo so the call still succeeds end-to-end -- but
+    there's no equivalent fallback for garment images, since swapping out
+    the garment you're actually trying to test would defeat the point; a
+    locally-hosted garment image will just fail without a tunnel.
     """
-    occasion_lower = (occasion or "").lower()
-    if any(w in occasion_lower for w in ["wedding", "interview", "formal", "gala", "black tie"]):
-        target_formality = "formal"
-    elif any(w in occasion_lower for w in ["date", "dinner", "office", "meeting", "work", "semi"]):
-        target_formality = "semi-formal"
-    else:
-        target_formality = "casual"
+    person_image_url = _resolve_public_url(person_image_url)
+    garment_image_urls = [_resolve_public_url(u) for u in garment_image_urls]
 
-    role_to_types = {
-        "top": ["shirt", "t-shirt", "blouse"],
-        "bottom": ["trousers", "jeans", "skirt"],
-        "shoes": ["shoes", "sneakers", "heels"],
-        "accessory": ["belt", "watch", "bag", "jacket"],
-    }
-
-    def best_match(role: str) -> Optional[str]:
-        candidates = [
-            item for item in wardrobe
-            if item.get("type", "").lower() in role_to_types[role]
-        ]
-        if not candidates:
-            return None
-        # Prefer exact formality match, then fall back to any candidate.
-        exact = [c for c in candidates if c.get("formality") == target_formality]
-        chosen = exact[0] if exact else candidates[0]
-        return chosen.get("id")
-
-    outfit = {role: best_match(role) for role in ["top", "bottom", "shoes", "accessory"]}
-    picked = [v for v in outfit.values() if v]
-
-    if not picked:
-        reasoning = (
-            f"I couldn't find enough tagged items in your wardrobe to build a "
-            f"{target_formality} look for \"{occasion}\" yet — try uploading a few more pieces."
+    if "localhost" in person_image_url or "127.0.0.1" in person_image_url:
+        print(
+            f"[ml_stubs] person_image_url ({person_image_url}) isn't "
+            f"publicly reachable -- substituting a stand-in photo so "
+            f"Stage A/B can actually fetch it. See generate_tryon() "
+            f"docstring."
         )
-    else:
-        reasoning = (
-            f"For \"{occasion}\", I put together a {target_formality} outfit from your closet, "
-            f"balancing color and formality across the pieces you already own."
+        person_image_url = (
+            "https://huggingface.co/spaces/zhengchong/CatVTON/resolve/main/"
+            "resource/demo/example/person/men/Simon_1.png"
         )
 
-    return {"occasion": occasion, "outfit": outfit, "reasoning": reasoning}
-
-
-def generate_tryon(person_image_url: str, garment_image_urls: list[str]) -> dict:
-    """
-    STUB — replace with a real call to CatVTON over the ngrok tunnel
-    (ml/tryon/README.md). For now, returns the person image unchanged so the
-    try-on flow is testable end-to-end; swap this out once the tunnel URL is
-    available (see TRYON_BACKEND_URL).
-    """
-    # In the real implementation this would POST to TRYON_BACKEND_URL with
-    # {person_image_url, garment_image_urls} and return the composited image.
-    return {"result_image_url": person_image_url}
+    return _real_get_tryon_result(person_image_url, garment_image_urls, garment_types=garment_types)

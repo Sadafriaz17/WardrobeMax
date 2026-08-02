@@ -1,5 +1,6 @@
 import uuid
 from sqlalchemy import Column, String, Text, ForeignKey, DateTime, Enum, BigInteger, func
+from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -22,6 +23,15 @@ class User(Base):
     username = Column(String(100), nullable=True)
     email = Column(String(255), unique=True, nullable=True)
     password_hash = Column(String(255), nullable=True)
+    # Styling signal for the AI stylist (e.g. dress vs. shirt+jeans) -- not
+    # a legal/identity field, just a preference knob. Optional: the stylist
+    # also considers wardrobe contents and the occasion text itself, so this
+    # is one input among a few, not an override.
+    style_preference = Column(
+        Enum("feminine", "masculine", "no_preference", name="style_preference_enum"),
+        nullable=False,
+        default="no_preference",
+    )
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -137,7 +147,13 @@ class TryonRequest(Base):
     user_id = Column(String(64), ForeignKey("users.user_id", ondelete="CASCADE", onupdate="CASCADE"), nullable=False, default="test_user_1")
     person_image_url = Column(String(500), nullable=False)
     status = Column(Enum('pending', 'processing', 'completed', 'failed', name="tryon_status_enum"), nullable=False, default="pending")
-    result_image_url = Column(String(500), nullable=True)
+    # LONGTEXT, not String(500): the ml/tryon Stage A/B implementations
+    # currently return result_image_url as a base64 data: URI, not a short
+    # hosted URL -- see /ml/tryon/README.md "Contract note". Plain TEXT
+    # (64KB cap) was tried first and wasn't enough -- Stage B's PNG output
+    # alone runs ~1MB+ base64-encoded. Flagged for backend sign-off; revert
+    # to a shorter VARCHAR if/when the contract moves to real hosted URLs.
+    result_image_url = Column(LONGTEXT, nullable=True)
     error_message = Column(String(500), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     completed_at = Column(DateTime, nullable=True)

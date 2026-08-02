@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
-import { login as apiLogin, signup as apiSignup, getCurrentUser, setToken, getToken } from '../services/api.js'
+import { login as apiLogin, signup as apiSignup, getCurrentUser, updateProfile as apiUpdateProfile, setToken, getToken } from '../services/api.js'
 
 const AuthContext = createContext(null)
 
@@ -60,8 +60,8 @@ export function AuthProvider({ children }) {
     return userData
   }
 
-  async function signup(username, email, password) {
-    const { token, user: userData } = await apiSignup(username, email, password)
+  async function signup(username, email, password, stylePreference = 'no_preference') {
+    const { token, user: userData } = await apiSignup(username, email, password, stylePreference)
     persistSession(token, userData)
     return userData
   }
@@ -72,8 +72,15 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
+  async function updateProfile(updates) {
+    const updatedUser = await apiUpdateProfile(updates)
+    localStorage.setItem(USER_KEY, JSON.stringify(updatedUser))
+    setUser(updatedUser)
+    return updatedUser
+  }
+
   return (
-    <AuthContext.Provider value={{ user, initializing, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, initializing, login, signup, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   )

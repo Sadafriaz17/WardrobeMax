@@ -85,6 +85,22 @@ def get_current_user_profile(current_user: models.User = Depends(auth_utils.get_
     return current_user
 
 
+@app.patch("/api/users/me", response_model=schemas.UserResponse)
+def update_current_user_profile(
+    payload: schemas.UserUpdate,
+    current_user: models.User = Depends(auth_utils.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Edit the authenticated user's own profile (e.g. style_preference for
+    the AI Stylist). Only fields present in the request body change."""
+    updates = payload.model_dump(exclude_unset=True)
+    for field, value in updates.items():
+        setattr(current_user, field, value)
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
 @app.get("/api/users/{user_id}", response_model=schemas.UserResponse)
 def get_user_profile(user_id: str, db: Session = Depends(get_db)):
     """Fetch user profile details."""
@@ -125,6 +141,7 @@ def signup(payload: schemas.SignupRequest, db: Session = Depends(get_db)):
         username=payload.username,
         email=payload.email,
         password_hash=auth_utils.hash_password(payload.password),
+        style_preference=payload.style_preference,
     )
     db.add(db_user)
     db.commit()
@@ -347,7 +364,10 @@ def get_outfit_recommendation(payload: schemas.RecommendRequest, db: Session = D
         for i in items
     ]
 
-    result = ml_stubs.recommend_outfit(payload.occasion, wardrobe_dicts)
+    user = db.query(models.User).filter(models.User.user_id == payload.user_id).first()
+    style_preference = user.style_preference if user else None
+
+    result = ml_stubs.recommend_outfit(payload.occasion, wardrobe_dicts, style_preference=style_preference)
 
     rec_id = f"rec-{uuid.uuid4().hex[:8]}"
     db_rec = models.StylistRecommendation(
@@ -357,6 +377,7 @@ def get_outfit_recommendation(payload: schemas.RecommendRequest, db: Session = D
         reasoning=result["reasoning"],
     )
     db.add(db_rec)
+    db.flush()  # parent row must exist before children referencing it via FK
     for wardrobe_item_id in [v for v in result["outfit"].values() if v]:
         db.add(models.RecommendationItem(recommendation_id=rec_id, wardrobe_item_id=wardrobe_item_id))
     db.commit()
@@ -400,9 +421,16 @@ def create_tryon_request(tryon: schemas.TryonRequestCreate, db: Session = Depend
     req_id = f"tr-{uuid.uuid4().hex[:8]}"
 
     garment_urls = []
+    garment_types = []
     if tryon.wardrobe_item_ids:
         items = db.query(models.WardrobeItem).filter(models.WardrobeItem.id.in_(tryon.wardrobe_item_ids)).all()
-        garment_urls = [i.image_url for i in items]
+        # `id.in_(...)` does not preserve the input list's order -- rebuild
+        # it explicitly, since garments are composited sequentially and
+        # order matters (see ml/tryon/tryon.py).
+        items_by_id = {i.id: i for i in items}
+        ordered_items = [items_by_id[iid] for iid in tryon.wardrobe_item_ids if iid in items_by_id]
+        garment_urls = [i.image_url for i in ordered_items]
+        garment_types = [i.type for i in ordered_items]
 
     db_req = models.TryonRequest(
         id=req_id,
@@ -411,12 +439,13 @@ def create_tryon_request(tryon: schemas.TryonRequestCreate, db: Session = Depend
         status="processing",
     )
     db.add(db_req)
+    db.flush()  # parent row must exist before children referencing it via FK
     for item_id in tryon.wardrobe_item_ids:
         db.add(models.TryonRequestItem(tryon_request_id=req_id, wardrobe_item_id=item_id))
     db.commit()
 
     try:
-        result = ml_stubs.generate_tryon(tryon.person_image_url, garment_urls)
+        result = ml_stubs.generate_tryon(tryon.person_image_url, garment_urls, garment_types=garment_types)
         db_req.status = "completed"
         db_req.result_image_url = result["result_image_url"]
         db_req.completed_at = datetime.utcnow()

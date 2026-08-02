@@ -1,10 +1,13 @@
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import datetime
+
+StylePreference = Literal["feminine", "masculine", "no_preference"]
 
 class UserBase(BaseModel):
     username: Optional[str] = None
     email: Optional[str] = None
+    style_preference: StylePreference = "no_preference"
 
 class UserCreate(UserBase):
     user_id: str
@@ -16,6 +19,11 @@ class UserResponse(UserBase):
 
     model_config = ConfigDict(from_attributes=True)
 
+class UserUpdate(BaseModel):
+    """PATCH semantics -- only provided fields change."""
+    username: Optional[str] = None
+    style_preference: Optional[StylePreference] = None
+
 
 # ── Auth ─────────────────────────────────────────────────────────────────────
 
@@ -23,6 +31,7 @@ class SignupRequest(BaseModel):
     username: str
     email: str
     password: str = Field(min_length=8)
+    style_preference: StylePreference = "no_preference"
 
 class LoginRequest(BaseModel):
     email: str

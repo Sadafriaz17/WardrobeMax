@@ -2,17 +2,20 @@
 
 Owns virtual try-on: compositing garment photos onto the user's photo.
 
-Built in stages. **Current active stage: A (public Space stub).**
-`TRYON_ENDPOINT_URL` is unset, so `get_tryon_result()` is calling the
-public Hugging Face Space directly. Stage B's deployment code
-(`modal_app.py`) is written and ready but **has not been deployed** --
-nobody has run `modal deploy` yet, so there is no live Modal endpoint to
-point at. See "Stages" below for what changes as this progresses.
+Built in stages. **Stage B is deployed and live** as of 2026-08-02:
+`https://sza556109--catvton-tryon-catvtonservice-tryon.modal.run`. Whether
+`get_tryon_result()` actually calls it depends on whether
+`TRYON_ENDPOINT_URL` is set in *your* environment -- unset, it still falls
+back to the Stage A public-Space stub. See "Stages" below.
 
 ## Function signature to expose
 
 ```python
-def get_tryon_result(person_image_url: str, garment_image_urls: list[str]) -> dict:
+def get_tryon_result(
+    person_image_url: str,
+    garment_image_urls: list[str],
+    garment_types: list[str] | None = None,
+) -> dict:
     """
     Takes the request shape from /shared/contracts/tryon_api.schema.json
     and returns the response shape: { "result_image_url": str }
@@ -30,20 +33,43 @@ result = get_tryon_result(person_image_url, garment_image_urls)
 This signature will **not change** across stages A/B -- only what happens
 inside it does.
 
+### `garment_types` (optional, not part of the published JSON contract)
+
+Multiple garments are applied one at a time, each compositing onto the
+previous result -- the underlying model only accepts one garment per call.
+Each pass needs to know which body region to target: `upper`, `lower`, or
+`overall` (for one-piece garments like dresses). Without type info, this
+falls back to guessing by list position (`1st -> upper, 2nd -> lower, 3rd+
+-> overall`) -- which silently mis-renders anything that isn't a plain
+top+bottom pair (a dress passed as the 2nd item gets treated as pants).
+
+Pass `garment_types` (same order as `garment_image_urls`, e.g.
+`["dress"]` or `["shirt", "jeans"]`, using each wardrobe item's own `type`
+field) and the real type picks the correct region instead. This is
+**not** part of `/shared/contracts/tryon_api.schema.json` -- that schema
+only carries image URLs -- so it's an additive, backward-compatible
+parameter on this function and on the Modal endpoint's request body, not a
+breaking contract change. Omit it and the old positional behavior applies
+unchanged.
+
 ## Stages
 
-- **Stage A (current)** -- throwaway integration stub. Calls the public
-  [`zhengchong/CatVTON`](https://huggingface.co/spaces/zhengchong/CatVTON)
-  Space via `gradio_client`. Its only job is letting the backend integrate
-  against the real contract immediately. **Not the deployment target** --
-  it depends on someone else's shared free Space, has no uptime guarantee,
-  and is measurably slower/less reliable than a dedicated deployment.
-- **Stage B (code ready, not deployed)** -- CatVTON deployed as our own
-  Modal app (`modal_app.py`) with a persistent, scale-to-zero web endpoint
-  on a T4 GPU. Code is written and validated to build correctly against
-  the real `modal` SDK (see "Deploying" below), but `modal deploy` hasn't
-  been run yet -- there is no live endpoint. `get_tryon_result()` already
-  has the dispatch logic to call it once `TRYON_ENDPOINT_URL` is set.
+- **Stage A (fallback default)** -- throwaway integration stub. Calls the
+  public [`zhengchong/CatVTON`](https://huggingface.co/spaces/zhengchong/CatVTON)
+  Space via `gradio_client`. Its only job was letting the backend integrate
+  against the real contract immediately, before Stage B existed. **Not the
+  deployment target** -- it depends on someone else's shared free Space,
+  has no uptime guarantee, and is measurably slower/less reliable than the
+  dedicated deployment. Still what `get_tryon_result()` uses if
+  `TRYON_ENDPOINT_URL` is unset.
+- **Stage B (deployed, live)** -- CatVTON on our own Modal app
+  (`modal_app.py`), a persistent scale-to-zero endpoint on a T4 GPU:
+  `https://sza556109--catvton-tryon-catvtonservice-tryon.modal.run`.
+  Deployed 2026-08-02; see "Measured latency" below for real cold/warm
+  numbers and "Known deploy gotchas" for two real bugs the first deploy
+  attempt caught. Set `TRYON_ENDPOINT_URL` to the URL above (in `.env`) to
+  have `get_tryon_result()` use it instead of the Stage A stub -- no other
+  code changes needed.
 - **Stage C (done)** -- 4 pre-rendered fallback results committed to
   `fallback_results/` for demo insurance if the live endpoint is down.
   See `FALLBACK.md` for how the backend can serve these.
@@ -71,9 +97,9 @@ wrapper handles:
 1. **Multiple garments**: the contract allows `garment_image_urls` to be a
    list, but the Space only accepts one garment per call. We apply them
    sequentially -- each garment composites onto the previous result --
-   assuming slot order `upper -> lower -> overall` (the contract doesn't
-   carry garment type, so this is a heuristic, documented here for whoever
-   integrates next).
+   targeting the region from `garment_types` when the caller provides it
+   (see "`garment_types`" above), or falling back to a positional guess
+   (`upper -> lower -> overall`) when it doesn't.
 2. **Mandatory mask layer**: the Space's `app.py` does
    `person_image["layers"][0]` unconditionally, so calling its API with an
    empty `layers` list throws an `IndexError` deep inside the Space rather
@@ -155,6 +181,13 @@ model-loading path of the public Space (verified working there as of
 - Scale-to-zero is Modal's default (`scaledown_window=120` in the code --
   idle 120s before the container shuts down) so idle time costs nothing on
   the Starter tier.
+- `CatVTONPipeline(..., skip_safety_check=True)` -- the bundled SD safety
+  checker (from `booksforcharlie/stable-diffusion-inpainting`) false-
+  positives frequently on ordinary photos (bare arms/torso, certain poses),
+  silently swapping the real result for a static NSFW placeholder image
+  with no error surfaced. Disabled deliberately since this is a private
+  dev/test deployment, not a public product -- **revisit before this is
+  ever exposed beyond the team.**
 
 **Deploying / redeploying:**
 
@@ -185,17 +218,46 @@ no image storage set up. This works as a drop-in for anything that treats
 `data:` URI is acceptable, or coordinate a real hosted-URL / explicit
 `base64` field change to the contract per the original brief.
 
-**Cold-start / warm latency:** not yet measured -- this requires an actual
-`modal deploy`, which hasn't been run (see top of this file). Once
-deployed, measure with:
+**Measured latency (2026-08-02, T4, 30 inference steps, deployed and live):**
 
-```bash
-# cold (first call after idle, or right after deploy)
-time curl -X POST "$TRYON_ENDPOINT_URL" -H 'Content-Type: application/json' \
-  -d '{"person_image_url": "...", "garment_image_urls": ["..."]}'
-# warm (immediately repeat the same call)
-time curl -X POST "$TRYON_ENDPOINT_URL" -H 'Content-Type: application/json' \
-  -d '{"person_image_url": "...", "garment_image_urls": ["..."]}'
-```
+| Call | Latency |
+|------|---------|
+| Cold (first call after deploy) | 77.9s |
+| Warm (immediately repeated, same container -- confirmed via `modal container list`) | 67-68s |
 
-and record both numbers here.
+Cold and warm are close because model *loading* isn't the bottleneck here --
+end-to-end compute (fetching both images, DensePose+SCHP automasking, then
+30 diffusion steps on a T4) is. If latency needs to come down, the first
+lever to pull is `TRYON_INFERENCE_STEPS` (env var, default 30, matching the
+upstream Space's config) -- lowering it trades quality for speed. A faster
+GPU (A10G/A100) would help more with the diffusion step itself but not the
+automasker, and costs more per second.
+
+**Note on the "cannot write mode RGBA as JPEG" bug seen on Stage A:**
+Stage B's `_run_one()` calls the pipeline directly and returns its output;
+it never builds the debug visualization grid (`vis_mask` + `image_grid`)
+that the public Space's own `app.py` does before saving a `.jpg`. That's
+where that bug lived, so Stage B should structurally avoid it, not just
+"could be patched if it recurred."
+
+### Known deploy gotchas already hit and fixed here
+
+- **`ModuleNotFoundError: No module named 'av'`** -- `densepose`'s
+  `data/video` module imports `av` (PyAV) even though we never touch video
+  features. It's in the Space's own `requirements.txt`; easy to drop when
+  trimming to the core mask-based pipeline. Now pinned in the image.
+- **`transformers` silently disabling its PyTorch integration** -- with no
+  version pin, `transformers` resolves to a version requiring
+  `torch>=2.4`, which conflicts with `torch==2.1.2` (pinned for detectron2
+  compatibility) and breaks `CLIPImageProcessor`/`StableDiffusionSafetyChecker`
+  at import time with no obvious error pointing at the real cause. Now
+  pinned to `transformers==4.46.3`.
+- **Long cold starts trigger a `303` polling redirect, not a hang.** Modal's
+  web endpoint gateway has a synchronous response window; a request that
+  outlives it gets a `303` to a polling URL with an attempt token instead
+  of just hanging. `requests` (used by `tryon.py`) follows this
+  automatically and eventually resolves to a real terminal status --
+  verified this by watching one resolve after ~62 minutes to a `408` against
+  a since-fixed broken deploy. No special handling was needed in our code,
+  but if you're testing with raw `curl`, add `-L` or you'll only see the
+  first `303`.
