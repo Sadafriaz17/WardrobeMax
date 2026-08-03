@@ -16,9 +16,11 @@
  */
 
 import { useState, useMemo } from 'react'
-import { Pencil, Trash2, X } from 'lucide-react'
+import { Pencil, Trash2, X, Heart } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import { updateItem, deleteItem } from '../services/api.js'
+
+
 
 const FORMALITY_OPTIONS = ['casual', 'semi-formal', 'formal']
 const SEASON_OPTIONS = ['summer', 'winter', 'all-season']
@@ -189,6 +191,19 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
   const [filter, setFilter] = useState('All')
   const [editingItem, setEditingItem] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
+  const [favorites, setFavorites] = useState(() => new Set())
+
+  // Favorites are per-session local state (no favorites column in the schema).
+  function toggleFavorite(itemId) {
+    setFavorites((prev) => {
+      const next = new Set(prev)
+      if (next.has(itemId)) next.delete(itemId)
+      else next.add(itemId)
+      return next
+    })
+  }
+
+
 
   // Unique types for filter chips
   const types = useMemo(
@@ -291,7 +306,20 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
                 />
                 <span className="tile-badge">{item.formality}</span>
 
+                {/* Heart overlay — fav toggle (reference-style, top-right) */}
+                <button
+                  type="button"
+                  className={`tile-heart${favorites.has(item.id) ? ' faved' : ''}`}
+                  aria-label={favorites.has(item.id) ? `Unfavorite ${item.color} ${item.type}` : `Favorite ${item.color} ${item.type}`}
+                  aria-pressed={favorites.has(item.id)}
+                  onClick={() => toggleFavorite(item.id)}
+                >
+                  <Heart size={14} strokeWidth={2} fill={favorites.has(item.id) ? '#ff4d6d' : 'none'} />
+                </button>
+
                 {/* Edit / delete overlay controls */}
+
+
                 <div
                   style={{
                     position: 'absolute', top: 8, left: 8, display: 'flex', gap: 6,

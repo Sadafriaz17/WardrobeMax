@@ -3,43 +3,30 @@
  *
  * Route: "/"
  * No app-shell (no TopBar, no BottomNav from App.jsx).
- * Uses same design tokens as the app screens (same palette / type / shape).
+ * Uses the same design tokens as the app screens (same palette / type / shape).
  *
- * Hero visual and product preview strip use mock_wardrobe.json directly —
- * this is a static illustrative asset (like using a PNG mockup), not an
- * app data flow. getWardrobe() is only used in app screens via api.js.
+ * Fully dynamic: hero grid + "Today's Pick" + preview strip are fetched live
+ * from the backend database via api.js (getWardrobe / checkDb). If the
+ * backend is unreachable the page still renders with a graceful offline note.
  */
 
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import {
-  Upload, MessageCircle, Sparkles, Shirt, Tag, ArrowRight,
-  Star, Zap, Smartphone,
+  Upload, MessageCircle, Sparkles, Tag, ArrowRight,
+  Smartphone, Database, WifiOff,
 } from 'lucide-react'
 import ItemImage from '../components/ItemImage.jsx'
 import UserMenu from '../components/UserMenu.jsx'
 import HeroBackground3D from '../components/HeroBackground3D.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
+import { getWardrobe, checkDb } from '../services/api.js'
 
-// Direct import — illustrative/decorative only (not app data flow)
-import mockWardrobe from '../../../shared/mock-data/mock_wardrobe.json'
+// Seeded demo user in the DB schema — used when nobody is logged in.
+const DEMO_USER_ID = 'test_user_1'
 
-// ── Static data ───────────────────────────────────────────────────────────────
-// Hero: first 4 items for the 2×2 mini-grid
-const HERO_ITEMS = mockWardrobe.slice(0, 4)
-
-// "Today's Pick" preview strip: first item per distinct type, max 4
-const PICKS = (() => {
-  const seen = new Set()
-  const result = []
-  for (const item of mockWardrobe) {
-    if (!seen.has(item.type)) {
-      seen.add(item.type)
-      result.push(item)
-      if (result.length === 4) break
-    }
-  }
-  return result
-})()
+// Marquee ribbon text — repeats across the green band at the hero's base
+const RIBBON_TEXT = 'Future AR Style Fashion Digital'
 
 const STEPS = [
   {
@@ -88,9 +75,9 @@ const FEATURES = [
 // ── Sub-components ────────────────────────────────────────────────────────────
 
 function LandingNav() {
-  const navigate = useNavigate()
+  const navigate = useNavigate() // eslint-disable-line no-unused-vars
   const { user } = useAuth()
-  
+
   return (
     <nav className="lp-nav" aria-label="Site navigation">
       <div className="lp-nav-inner">
@@ -124,7 +111,26 @@ function LandingNav() {
   )
 }
 
-function HeroSection() {
+function HeroSection({ items, dbInfo, loading, offline }) {
+  // First 4 items for the 2×2 mini-grid
+  const heroItems = items.slice(0, 4)
+
+  // "Today's Pick": first item per distinct type, max 4
+  const picks = useMemo(() => {
+    const seen = new Set()
+    const result = []
+    for (const item of items) {
+      if (!seen.has(item.type)) {
+        seen.add(item.type)
+        result.push(item)
+        if (result.length === 4) break
+      }
+    }
+    return result
+  }, [items])
+
+  const itemCount = dbInfo?.items_count ?? items.length
+
   return (
     <section className="lp-hero" aria-label="Hero">
       <HeroBackground3D />
@@ -134,20 +140,38 @@ function HeroSection() {
           <p className="eyebrow">Your AI-powered wardrobe</p>
 
           <h1 className="lp-hero-h1">
-            Dress with<br />
-            <em>intention,</em><br />
-            not indecision.
+            Future<br />
+            <em>AR</em> Style<br />
+            Virtuality<br />
+            <em>Fashion</em> Digital
           </h1>
 
           <p className="lp-hero-sub">
             WardrobeMax turns your clothes into a smart, searchable wardrobe.
-            Ask an AI stylist for outfit ideas, then visualize the look on your
-            own photo — all in one place.
+            Try on outfits digitally before you step out the door — all in one place.
           </p>
+
+          {/* Live DB status pill */}
+          {offline ? (
+            <span className="lp-live-pill offline" role="status">
+              <WifiOff size={13} strokeWidth={2.25} aria-hidden="true" />
+              Offline — demo data unavailable
+            </span>
+          ) : (
+            <span className="lp-live-pill" role="status" aria-live="polite">
+              <Database size={13} strokeWidth={2.25} aria-hidden="true" />
+              {loading
+                ? 'Connecting to database…'
+                : `Live database · ${itemCount} items`}
+            </span>
+          )}
 
           <div className="lp-hero-actions">
             <Link to="/signup" className="lp-btn-primary" id="hero-cta-primary">
-              Build your wardrobe <ArrowRight size={16} />
+              <span className="icon-dot" aria-hidden="true">
+                <ArrowRight size={14} strokeWidth={2.5} />
+              </span>
+              Build your wardrobe
             </Link>
             <a href="#how-it-works" className="lp-btn-secondary" id="hero-cta-secondary">
               See how it works
@@ -155,36 +179,52 @@ function HeroSection() {
           </div>
         </div>
 
-        {/* Visual column — illustrative mini wardrobe card */}
+        {/* Visual column — live wardrobe card */}
         <div className="lp-hero-visual" aria-hidden="true">
           <div className="lp-hero-card">
             <div className="lp-hero-card-header">
-              <span className="lp-hero-card-title">My Wardrobe</span>
-              <span className="eyebrow">8 items</span>
+              <span className="lp-hero-card-title"><span className="green-dot" />My Wardrobe</span>
+              <span className="eyebrow">
+                {loading ? '…' : `${itemCount} items`}
+              </span>
             </div>
 
-            {/* 2×2 item grid */}
+            {/* 2×2 item grid — live data (monogram fallback when image 404s) */}
             <div className="lp-hero-grid">
-              {HERO_ITEMS.map((item) => (
-                <div key={item.id}>
-                  <div className="lp-hero-tile">
-                    <ItemImage
-                      src={item.image_url}
-                      alt={`${item.color} ${item.type}`}
-                      monogram={item.type.slice(0, 2).toUpperCase()}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  </div>
-                  <p className="lp-hero-tile-label">{item.type}</p>
-                </div>
-              ))}
+              {loading
+                ? Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i}>
+                      <div className="lp-hero-tile skeleton" />
+                      <p className="lp-hero-tile-label">&nbsp;</p>
+                    </div>
+                  ))
+                : heroItems.length
+                  ? heroItems.map((item) => (
+                      <div key={item.id}>
+                        <div className="lp-hero-tile">
+                          <ItemImage
+                            src={item.image_url}
+                            alt={`${item.color} ${item.type}`}
+                            monogram={item.type.slice(0, 2).toUpperCase()}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        </div>
+                        <p className="lp-hero-tile-label">{item.type}</p>
+                      </div>
+                    ))
+                  : Array.from({ length: 4 }).map((_, i) => (
+                      <div key={i}>
+                        <div className="lp-hero-tile skeleton" />
+                        <p className="lp-hero-tile-label">&nbsp;</p>
+                      </div>
+                    ))}
             </div>
 
-            {/* Today's pick mini-strip */}
+            {/* Today's pick mini-strip — live data */}
             <div style={{ marginTop: 16 }}>
               <p className="eyebrow" style={{ marginBottom: 8 }}>Today's pick</p>
               <div className="lp-picks-row">
-                {PICKS.map((item) => (
+                {(loading ? [] : picks).map((item) => (
                   <div key={item.id} className="lp-pick-thumb">
                     <ItemImage
                       src={item.image_url}
@@ -197,6 +237,19 @@ function HeroSection() {
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Marquee ribbon — Dressx-style green band */}
+      <div className="lp-ribbon-wrap" aria-hidden="true">
+        <div className="lp-ribbon">
+          {Array.from({ length: 2 }).map((_, half) => (
+            <div key={half} style={{ display: 'flex' }}>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <span key={i}>{RIBBON_TEXT}</span>
+              ))}
+            </div>
+          ))}
         </div>
       </div>
     </section>
@@ -262,7 +315,21 @@ function FeaturesSection() {
   )
 }
 
-function PreviewSection() {
+function PreviewSection({ items, loading, offline }) {
+  // "Today's Pick": first item per distinct type, max 4
+  const picks = useMemo(() => {
+    const seen = new Set()
+    const result = []
+    for (const item of items) {
+      if (!seen.has(item.type)) {
+        seen.add(item.type)
+        result.push(item)
+        if (result.length === 4) break
+      }
+    }
+    return result
+  }, [items])
+
   return (
     <section
       id="try-it"
@@ -282,23 +349,34 @@ function PreviewSection() {
           </div>
 
           <div className="lp-preview-strip" role="list">
-            {PICKS.map((item) => (
-              <div key={item.id} className="lp-preview-item" role="listitem">
-                <div className="lp-preview-tile">
-                  <ItemImage
-                    src={item.image_url}
-                    alt={`${item.color} ${item.type}`}
-                    monogram={item.type.slice(0, 2).toUpperCase()}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                </div>
-                <span className="lp-preview-label">{item.type}</span>
-              </div>
-            ))}
+            {loading
+              ? Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="lp-preview-item" role="listitem">
+                    <div className="lp-preview-tile skeleton" />
+                    <span className="lp-preview-label">&nbsp;</span>
+                  </div>
+                ))
+              : picks.map((item) => (
+                  <div key={item.id} className="lp-preview-item" role="listitem">
+                    <div className="lp-preview-tile">
+                      <ItemImage
+                        src={item.image_url}
+                        alt={`${item.color} ${item.type}`}
+                        monogram={item.type.slice(0, 2).toUpperCase()}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    </div>
+                    <span className="lp-preview-label">{item.type}</span>
+                  </div>
+                ))}
           </div>
 
           <p className="lp-preview-caption">
-            Based on your real wardrobe. Updated daily.
+            {offline
+              ? 'Could not reach the database — start the backend to see live items.'
+              : items.length
+                ? `Live from your wardrobe · ${items.length} items in the closet.`
+                : 'Updated from your database the moment you add items.'}
           </p>
         </div>
       </div>
@@ -356,13 +434,48 @@ function Footer() {
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function LandingPage() {
+  const { user } = useAuth()
+
+  const [items, setItems] = useState([])
+  const [dbInfo, setDbInfo] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [offline, setOffline] = useState(false)
+
+  // Live user when signed in, otherwise the seeded demo user.
+  const userId = user?.user_id ?? DEMO_USER_ID
+
+  useEffect(() => {
+    let cancelled = false
+
+    setLoading(true)
+    setOffline(false)
+
+    Promise.allSettled([
+      getWardrobe(userId),
+      checkDb(),
+    ]).then(([wardrobeRes, dbRes]) => {
+      if (cancelled) return
+      if (wardrobeRes.status === 'fulfilled') {
+        setItems(wardrobeRes.value)
+      } else {
+        setOffline(true)
+      }
+      if (dbRes.status === 'fulfilled') {
+        setDbInfo(dbRes.value)
+      }
+      setLoading(false)
+    })
+
+    return () => { cancelled = true }
+  }, [userId])
+
   return (
     <>
       <LandingNav />
-      <HeroSection />
+      <HeroSection items={items} dbInfo={dbInfo} loading={loading} offline={offline} />
       <HowItWorksSection />
       <FeaturesSection />
-      <PreviewSection />
+      <PreviewSection items={items} loading={loading} offline={offline} />
       <CtaBand />
       <Footer />
     </>

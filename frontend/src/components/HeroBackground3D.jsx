@@ -1,8 +1,7 @@
 /**
  * HeroBackground3D.jsx — ambient 3D motion background for the landing hero
  *
- * What it draws (all in the site's cream / camel / umber palette, not a
- * generic dark/neon 3D scene):
+ * What it draws (all in the site's gray / white / black + green palette):
  *   - Two large, softly-lit "cloth" planes that ripple like draped fabric
  *   - A handful of small floating spheres ("buttons") that drift and spin
  *   - The whole group tilts gently toward the mouse for a parallax feel
@@ -10,7 +9,7 @@
  * Design notes for future-you:
  *   - Plain three.js (no @react-three/fiber) — one dependency, one effect,
  *     easy to reason about for a beginner-friendly codebase.
- *   - Transparent renderer so the page's --cream background shows through.
+ *   - Transparent renderer so the page's --bg background shows through.
  *   - Respects prefers-reduced-motion: renders one still frame, no loop.
  *   - Everything is disposed on unmount (geometries, materials, renderer,
  *     listeners, animation frame) so it's safe to mount/unmount with the
@@ -23,11 +22,12 @@ import * as THREE from 'three'
 // Palette pulled from index.css tokens (kept as plain hex here since
 // three.js reads colors before CSS custom properties are relevant)
 const COLORS = {
-  cream: 0xfffcf6,
-  camel: 0x9c7a50,
-  camelLight: 0xc4a47a,
-  umber: 0x6b4b2e,
-  ink: 0x2a2118,
+  bg: 0xe8e8e8,
+  surface: 0xffffff,
+  gray: 0x9e9e9e,
+  ink: 0x141414,
+  green: 0x00d066,
+  greenDark: 0x00a955,
 }
 
 export default function HeroBackground3D() {
@@ -43,7 +43,7 @@ export default function HeroBackground3D() {
 
     // ── Scene / camera / renderer ──────────────────────────────────────
     const scene = new THREE.Scene()
-    scene.fog = new THREE.Fog(COLORS.cream, 6, 16)
+    scene.fog = new THREE.Fog(COLORS.bg, 6, 16)
 
     const camera = new THREE.PerspectiveCamera(
       45,
@@ -61,14 +61,17 @@ export default function HeroBackground3D() {
     renderer.setSize(mountEl.clientWidth, mountEl.clientHeight)
     mountEl.appendChild(renderer.domElement)
 
-    // ── Lights — soft, warm, matches the glassmorphism look ────────────
-    scene.add(new THREE.AmbientLight(COLORS.cream, 0.9))
-    const keyLight = new THREE.DirectionalLight(COLORS.camelLight, 1.1)
+    // ── Lights — soft, neutral, matches the gray/white theme ───────────
+    scene.add(new THREE.AmbientLight(COLORS.surface, 1.0))
+    const keyLight = new THREE.DirectionalLight(COLORS.surface, 1.2)
     keyLight.position.set(4, 5, 6)
     scene.add(keyLight)
-    const fillLight = new THREE.DirectionalLight(COLORS.umber, 0.4)
+    const fillLight = new THREE.DirectionalLight(COLORS.green, 0.5)
     fillLight.position.set(-5, -2, 3)
     scene.add(fillLight)
+    const rimLight = new THREE.DirectionalLight(COLORS.ink, 0.35)
+    rimLight.position.set(0, -4, 2)
+    scene.add(rimLight)
 
     // ── Group everything so we can tilt it as one unit for parallax ────
     const group = new THREE.Group()
@@ -80,7 +83,7 @@ export default function HeroBackground3D() {
       const geo = new THREE.PlaneGeometry(width, height, segX, segY)
       const mat = new THREE.MeshStandardMaterial({
         color,
-        roughness: 0.65,
+        roughness: 0.7,
         metalness: 0.05,
         transparent: true,
         opacity,
@@ -102,8 +105,8 @@ export default function HeroBackground3D() {
       height: 7,
       segX: 40,
       segY: 28,
-      color: COLORS.camelLight,
-      opacity: 0.22,
+      color: COLORS.green,
+      opacity: 0.15,
       z: -3.5,
       tilt: -0.15,
     })
@@ -112,22 +115,22 @@ export default function HeroBackground3D() {
       height: 6,
       segX: 32,
       segY: 22,
-      color: COLORS.camel,
-      opacity: 0.16,
+      color: COLORS.gray,
+      opacity: 0.12,
       z: -1.8,
       tilt: 0.1,
     })
 
     // ── Floating "buttons" — small spheres drifting through the scene ──
     const buttons = []
-    const buttonColors = [COLORS.camel, COLORS.umber, COLORS.camelLight]
-    for (let i = 0; i < 7; i++) {
+    const buttonColors = [COLORS.ink, COLORS.green, COLORS.gray, COLORS.greenDark]
+    for (let i = 0; i < 8; i++) {
       const radius = 0.12 + Math.random() * 0.16
       const geo = new THREE.SphereGeometry(radius, 20, 20)
       const mat = new THREE.MeshStandardMaterial({
         color: buttonColors[i % buttonColors.length],
         roughness: 0.35,
-        metalness: 0.2,
+        metalness: 0.25,
       })
       const mesh = new THREE.Mesh(geo, mat)
       mesh.position.set(

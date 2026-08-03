@@ -1,8 +1,8 @@
 /**
- * ItemImage.jsx — Shared image wrapper with warm gradient + monogram fallback.
+ * ItemImage.jsx — Shared image wrapper with gray/green gradient + monogram fallback.
  *
  * Because all mock image_urls point to example.com (which 404s), the onError
- * handler fires immediately and renders a deterministic warm-toned gradient
+ * handler fires immediately and renders a deterministic gray-toned gradient
  * tile with a 2-letter monogram instead.
  *
  * Props:
@@ -15,14 +15,14 @@
 
 import { useState } from 'react'
 
-// ── 6 warm-toned gradient presets (cream / camel / umber palette) ─────────────
+// ── 6 muted grayscale presets (white → gray → black, green accent) ───────────
 const GRADIENTS = [
-  'linear-gradient(135deg, #c4a47a 0%, #9c7a50 100%)',
-  'linear-gradient(135deg, #b8956a 0%, #7a5535 100%)',
-  'linear-gradient(135deg, #d4bfa0 0%, #9c7a50 100%)',
-  'linear-gradient(135deg, #a07848 0%, #6b4b2e 100%)',
-  'linear-gradient(135deg, #e0cdb0 0%, #b8956a 100%)',
-  'linear-gradient(135deg, #9c7a50 0%, #4a3320 100%)',
+  'linear-gradient(135deg, #e0e0e0 0%, #bdbdbd 100%)',
+  'linear-gradient(135deg, #d4d4d4 0%, #9e9e9e 100%)',
+  'linear-gradient(135deg, #eeeeee 0%, #cfcfcf 100%)',
+  'linear-gradient(135deg, #c9c9c9 0%, #7a7a7a 100%)',
+  'linear-gradient(135deg, #f0f0f0 0%, #d6d6d6 100%)',
+  'linear-gradient(135deg, #00d066 0%, #00a955 100%)',
 ]
 
 /**

@@ -55,7 +55,20 @@ export function resolveImageUrl(url) {
   return `${BASE_URL}${url}`
 }
 
+// ── System / health ───────────────────────────────────────────────────────────
+
+/**
+ * Check backend ↔ database connectivity.
+ * @returns {Promise<{status, message, users_count, items_count, outfits_count}>}
+ */
+export async function checkDb() {
+  return request('/api/db-check')
+}
+
 // ── Auth ─────────────────────────────────────────────────────────────────────
+
+
+
 
 /**
  * @param {string} username
