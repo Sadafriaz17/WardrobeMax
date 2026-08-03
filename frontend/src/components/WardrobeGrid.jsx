@@ -17,7 +17,7 @@
 
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Pencil, Trash2, X, Check, Sparkles } from 'lucide-react'
+import { Pencil, Trash2, X, Check, Sparkles, Heart } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import { updateItem, deleteItem } from '../services/api.js'
 
@@ -191,6 +191,17 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
   const [filter, setFilter] = useState('All')
   const [editingItem, setEditingItem] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
+  const [favorites, setFavorites] = useState(() => new Set())
+
+  // Favorites are per-session local state (no favorites column in the schema).
+  function toggleFavorite(itemId) {
+    setFavorites((prev) => {
+      const next = new Set(prev)
+      if (next.has(itemId)) next.delete(itemId)
+      else next.add(itemId)
+      return next
+    })
+  }
 
   // Direct try-on: pick items here and skip the stylist chat entirely.
   const [pickMode, setPickMode] = useState(false)
@@ -287,7 +298,7 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
       {/* Section header */}
       <div className="section-header">
         <div>
-          <p className="eyebrow">{loading ? '\u00A0' : `${visible.length} items`}</p>
+          <p className="eyebrow">{loading ? ' ' : `${visible.length} items`}</p>
           <h2 className="section-title">
             {filter === 'All' ? 'My Wardrobe' : filter.charAt(0).toUpperCase() + filter.slice(1)}
           </h2>
@@ -300,7 +311,7 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
             onClick={togglePickMode}
             style={{ padding: '6px 14px', fontSize: 13 }}
           >
-            {pickMode ? 'Cancel' : 'Try on\u2026'}
+            {pickMode ? 'Cancel' : 'Try on…'}
           </button>
         )}
       </div>
@@ -346,6 +357,19 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                   <span className="tile-badge">{item.formality}</span>
+
+                  {/* Heart overlay — fav toggle (reference-style, top-right).
+                      stopPropagation so tapping it in pick-mode doesn't also
+                      toggle the tile's try-on selection underneath it. */}
+                  <button
+                    type="button"
+                    className={`tile-heart${favorites.has(item.id) ? ' faved' : ''}`}
+                    aria-label={favorites.has(item.id) ? `Unfavorite ${item.color} ${item.type}` : `Favorite ${item.color} ${item.type}`}
+                    aria-pressed={favorites.has(item.id)}
+                    onClick={(e) => { e.stopPropagation(); toggleFavorite(item.id) }}
+                  >
+                    <Heart size={14} strokeWidth={2} fill={favorites.has(item.id) ? '#ff4d6d' : 'none'} />
+                  </button>
 
                   {pickMode ? (
                     /* Selection checkmark */

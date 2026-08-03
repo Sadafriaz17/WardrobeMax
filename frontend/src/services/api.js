@@ -52,6 +52,16 @@ export function resolveImageUrl(url) {
   return `${BASE_URL}${url}`
 }
 
+// ── System / health ───────────────────────────────────────────────────────────
+
+/**
+ * Check backend ↔ database connectivity.
+ * @returns {Promise<{status, message, user_id, items_count, outfits_count}>}
+ */
+export async function checkDb() {
+  return request('/api/db-check', { auth: true })
+}
+
 // ── Auth ─────────────────────────────────────────────────────────────────────
 
 /** Fetch the current user's profile using the active Supabase session. */
