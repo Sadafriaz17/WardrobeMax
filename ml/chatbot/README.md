@@ -61,10 +61,15 @@ id the model returns that isn't actually present in the wardrobe passed in
 
 ## Setup
 
+Dependencies live in the shared `/requirements.txt` at the repo root (see
+that file's comment for why) -- from the repo root:
+
 ```bash
-cd ml/chatbot
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+source .venv/bin/activate
+pip install -r requirements.txt
+
+cd ml/chatbot
 cp .env.example .env   # then paste your key into .env
 ```
 
@@ -80,8 +85,10 @@ Optional: override the model via `GEMINI_MODEL` in `.env` (defaults to
 
 ## Testing
 
+With the shared venv activated (see Setup above):
+
 ```bash
-.venv/bin/python test_recommend.py
+python test_recommend.py
 ```
 
 Runs `recommend_outfit()` against `/shared/mock-data/mock_wardrobe.json`

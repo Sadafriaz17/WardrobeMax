@@ -76,10 +76,15 @@ unchanged.
 
 ## Setup
 
+Dependencies (including `modal`, for Stage B deploys) live in the shared
+`/requirements.txt` at the repo root -- see that file's comment for why:
+
 ```bash
+python3 -m venv .venv       # from the repo root
+source .venv/bin/activate
+pip install -r requirements.txt
+
 cd ml/tryon
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
 cp .env.example .env   # defaults are fine for Stage A, no key needed
 ```
 
@@ -191,10 +196,12 @@ model-loading path of the public Space (verified working there as of
 
 **Deploying / redeploying:**
 
+`modal` is already included in the shared venv (see Setup above) -- no
+separate install step needed:
+
 ```bash
 cd ml/tryon
-.venv/bin/pip install -r requirements.txt   # includes `modal`
-modal setup                                  # first time only, if not already authenticated
+modal setup           # first time only, if not already authenticated
 modal deploy modal_app.py
 ```
 

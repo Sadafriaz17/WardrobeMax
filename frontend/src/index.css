@@ -914,7 +914,17 @@ input, textarea {
 
 /* Photo stage */
 .photo-stage {
-  margin: 0 var(--sp-md) var(--sp-md);
+  /* .tryon-card can grow up to --shell-max (1200px on desktop), but the
+     photo itself was designed at mobile proportions -- without a cap here,
+     the fixed 3:4 aspect-ratio blew the box up to ~1500px tall on wide
+     screens, overflowing the viewport. Capping width to the base --shell-max
+     (480px, the mobile size this was designed at) and centering keeps it a
+     sensible single-photo size at any screen width; max-height is a second
+     safety net so it also can't exceed the visible viewport on short screens. */
+  width: 100%;
+  max-width: 480px;
+  max-height: 70vh;
+  margin: 0 auto var(--sp-md);
   border-radius: var(--r-tile);
   aspect-ratio: 3 / 4;
   overflow: hidden;

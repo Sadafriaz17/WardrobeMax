@@ -55,9 +55,15 @@ on `main` and let everyone rebase/pull.
 ## Getting started
 
 ```bash
+# python deps -- one shared venv for the backend + every ml/* module (the
+# backend imports ml/chatbot, ml/tagging, and ml/tryon directly into its
+# own process, so they need to live in the same environment anyway)
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
 # backend
 cd backend
-pip install -r requirements.txt
 uvicorn app.main:app --reload
 
 # frontend

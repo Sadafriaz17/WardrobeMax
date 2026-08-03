@@ -1,0 +1,39 @@
+# WardrobeMax — consolidated Python dependencies for the whole project.
+#
+# The backend (backend/app/ml_stubs.py) imports the chatbot, tryon, and
+# tagging code directly into its own process, so running the actual app
+# needs all of these installed together in one environment -- there's no
+# real isolation between them at runtime. One venv, one install:
+#
+#   python3 -m venv .venv
+#   source .venv/bin/activate
+#   pip install -r requirements.txt
+#   cd backend && uvicorn app.main:app --reload --port 8000
+#
+# The per-module requirements.txt files under ml/chatbot, ml/tagging, and
+# ml/tryon still exist and still work -- they're for anyone testing just
+# that one module in isolation (see each module's own README), not for
+# running the app as a whole.
+
+# -- backend --
+fastapi>=0.111.0
+uvicorn[standard]>=0.30.0
+supabase>=2.9.0
+python-multipart>=0.0.9
+
+# -- shared across backend + ml/* --
+python-dotenv>=1.0.1
+pydantic>=2.7.0
+requests>=2.31.0
+
+# -- ml/chatbot, ml/tagging (Gemini) --
+google-genai>=1.0.0
+
+# -- ml/tryon --
+gradio_client>=1.0.0
+Pillow>=10.0.0
+# Only needed if you'll run `modal deploy`/`modal serve` yourself (Stage B).
+# modal_app.py's own runtime deps (torch, diffusers, detectron2, etc.) are
+# declared inside its Image definition and installed in the deployed
+# container, not here.
+modal>=1.0.0

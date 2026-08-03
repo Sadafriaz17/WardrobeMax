@@ -73,10 +73,13 @@ as `"unknown"`.
    [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign
    in with a Google account, and click "Create API key". No card required
    for the free tier.
-2. Install dependencies:
+2. Install dependencies -- these live in the shared `/requirements.txt` at
+   the repo root (see that file's comment for why), not a local one:
    ```bash
-   cd ml/tagging
+   python3 -m venv .venv       # from the repo root
+   source .venv/bin/activate
    pip install -r requirements.txt
+   cd ml/tagging
    ```
 3. Copy the env template and paste in your key:
    ```bash
