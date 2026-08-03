@@ -1,3 +1,4 @@
+import mimetypes
 import os
 import uuid
 from datetime import datetime
@@ -5,7 +6,6 @@ from typing import List
 
 from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app import schemas
 from app import auth as auth_utils
@@ -26,20 +26,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Uploaded clothing/person photos are served back as static files.
-UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "uploads")
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")), name="static")
+_STORAGE_BUCKET = "wardrobe-images"
 
 
-def _save_upload(file: UploadFile) -> str:
-    """Persist an uploaded file to disk and return its public URL path."""
-    ext = os.path.splitext(file.filename or "")[1] or ".jpg"
-    filename = f"{uuid.uuid4().hex}{ext}"
-    dest_path = os.path.join(UPLOAD_DIR, filename)
-    with open(dest_path, "wb") as f:
-        f.write(file.file.read())
-    return f"/static/uploads/{filename}"
+def _upload_to_storage(current: auth_utils.CurrentUser, file_bytes: bytes, filename: str, content_type: str) -> str:
+    """Upload a file to the wardrobe-images Supabase Storage bucket, under
+    this user's own folder (required by backend/supabase/storage_setup.sql's
+    policies, which check the folder name against auth.uid()), and return
+    its public URL."""
+    ext = os.path.splitext(filename or "")[1] or ".jpg"
+    path = f"{current.profile['id']}/{uuid.uuid4().hex}{ext}"
+    resolved_content_type = content_type or mimetypes.guess_type(path)[0] or "application/octet-stream"
+    try:
+        current.db.storage.from_(_STORAGE_BUCKET).upload(
+            path, file_bytes, {"content-type": resolved_content_type}
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to upload image to Supabase Storage: {e}",
+        )
+    return current.db.storage.from_(_STORAGE_BUCKET).get_public_url(path)
 
 
 @app.get("/")
@@ -88,13 +95,17 @@ def update_current_user_profile(
 
 
 @app.post("/api/upload")
-def upload_generic_image(image: UploadFile = File(...)):
+def upload_generic_image(
+    image: UploadFile = File(...),
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
     """
     Generic image upload — used for the try-on person photo (which has no
     tagging/DB record of its own, unlike wardrobe item uploads).
-    Returns { "url": "/static/uploads/..." }.
+    Returns { "url": "<public Supabase Storage URL>" }.
     """
-    url = _save_upload(image)
+    image_bytes = image.file.read()
+    url = _upload_to_storage(current, image_bytes, image.filename, image.content_type)
     return {"url": url}
 
 
@@ -139,8 +150,7 @@ def upload_wardrobe_item(
     swap in the real Gemini/Ollama vision pipeline.
     """
     image_bytes = image.file.read()
-    image.file.seek(0)
-    image_url = _save_upload(image)
+    image_url = _upload_to_storage(current, image_bytes, image.filename, image.content_type)
     tags = ml_stubs.tag_image(image_bytes)
 
     payload = {

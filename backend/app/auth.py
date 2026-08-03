@@ -50,10 +50,17 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> Cur
     if not auth_response or not auth_response.user:
         raise credentials_error
 
-    # From this point on, this client's table() calls run as the
-    # authenticated user, which is what makes RLS scope queries to their
-    # own rows instead of the anon role (which owns no rows).
-    client.postgrest.auth(token)
+    # From this point on, this client's table() AND storage calls run as
+    # the authenticated user, which is what makes RLS scope them to their
+    # own rows/objects instead of the anon role (which owns none).
+    #
+    # NOTE: client.postgrest.auth(token) would only patch the postgrest
+    # sub-client's own headers -- .storage is a separate lazily-built
+    # sub-client that reads client.options.headers at construction time, so
+    # it'd silently stay on the anon key if we used that. Setting the
+    # header here, before either sub-client has been touched, means both
+    # pick up the right Authorization header when first accessed.
+    client.options.headers["Authorization"] = f"Bearer {token}"
 
     # Not .single() -- that raises on zero rows instead of returning an
     # empty list, which would surface as a 500 instead of the clean 404 below.

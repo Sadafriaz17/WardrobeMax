@@ -116,7 +116,7 @@ export async function getRecommendation(occasion) {
 export async function uploadPhoto(file) {
   const body = new FormData()
   body.append('image', file)
-  const res = await request('/api/upload', { method: 'POST', body, isForm: true })
+  const res = await request('/api/upload', { method: 'POST', body, isForm: true, auth: true })
   return resolveImageUrl(res.url)
 }
 
