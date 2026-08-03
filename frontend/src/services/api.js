@@ -1,21 +1,18 @@
 /**
  * api.js — WardrobeMax data layer, wired to the real FastAPI backend.
  *
- * Base URL comes from VITE_API_BASE_URL (see .env.example). All requests
- * that need auth attach the JWT from localStorage automatically.
+ * Base URL comes from VITE_API_BASE_URL (see .env.example). Signup/login
+ * happen directly against Supabase Auth (see context/AuthContext.jsx) --
+ * every authenticated request here attaches the current Supabase session's
+ * access token instead of a token we mint ourselves.
  */
+import { supabase } from './supabaseClient.js'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 
-// ── Auth token helpers ──────────────────────────────────────────────────────
-const TOKEN_KEY = 'wardrobe_token'
-
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY)
-}
-export function setToken(token) {
-  if (token) localStorage.setItem(TOKEN_KEY, token)
-  else localStorage.removeItem(TOKEN_KEY)
+async function getAccessToken() {
+  const { data: { session } } = await supabase.auth.getSession()
+  return session?.access_token ?? null
 }
 
 // ── Core request helper ──────────────────────────────────────────────────────
@@ -23,7 +20,7 @@ async function request(path, { method = 'GET', body, isForm = false, auth = fals
   const headers = {}
   if (!isForm && body !== undefined) headers['Content-Type'] = 'application/json'
   if (auth) {
-    const token = getToken()
+    const token = await getAccessToken()
     if (token) headers['Authorization'] = `Bearer ${token}`
   }
 
@@ -57,34 +54,7 @@ export function resolveImageUrl(url) {
 
 // ── Auth ─────────────────────────────────────────────────────────────────────
 
-/**
- * @param {string} username
- * @param {string} email
- * @param {string} password
- * @returns {Promise<{token: string, user: {user_id: string, username: string, email: string}}>}
- */
-export async function signup(username, email, password, stylePreference = 'no_preference') {
-  const res = await request('/api/auth/signup', {
-    method: 'POST',
-    body: { username, email, password, style_preference: stylePreference },
-  })
-  return { token: res.access_token, user: res.user }
-}
-
-/**
- * @param {string} email
- * @param {string} password
- * @returns {Promise<{token: string, user: {user_id: string, username: string, email: string}}>}
- */
-export async function login(email, password) {
-  const res = await request('/api/auth/login', {
-    method: 'POST',
-    body: { email, password },
-  })
-  return { token: res.access_token, user: res.user }
-}
-
-/** Fetch the current user's profile using the stored token. */
+/** Fetch the current user's profile using the active Supabase session. */
 export async function getCurrentUser() {
   return request('/api/users/me', { auth: true })
 }
@@ -99,49 +69,44 @@ export async function updateProfile(updates) {
 
 // ── Wardrobe ─────────────────────────────────────────────────────────────────
 
-/**
- * @param {string} userId
- * @returns {Promise<Array<{id,image_url,type,color,formality,season}>>}
- */
-export async function getWardrobe(userId) {
-  const items = await request(`/api/wardrobe/${encodeURIComponent(userId)}`)
+/** @returns {Promise<Array<{id,image_url,type,color,formality,season}>>} */
+export async function getWardrobe() {
+  const items = await request('/api/wardrobe', { auth: true })
   return items.map((item) => ({ ...item, image_url: resolveImageUrl(item.image_url) }))
 }
 
 /**
  * Uploads a clothing photo. The backend auto-tags and persists it in one step.
  * @param {File} file
- * @param {string} userId
  */
-export async function uploadItem(file, userId) {
+export async function uploadItem(file) {
   const body = new FormData()
   body.append('image', file)
-  body.append('user_id', userId)
-  const item = await request('/api/wardrobe/upload', { method: 'POST', body, isForm: true })
+  const item = await request('/api/wardrobe/upload', { method: 'POST', body, isForm: true, auth: true })
   return { ...item, image_url: resolveImageUrl(item.image_url) }
 }
 
 /** Edit any subset of a wardrobe item's fields. */
 export async function updateItem(itemId, updates) {
-  const item = await request(`/api/wardrobe/${itemId}`, { method: 'PATCH', body: updates })
+  const item = await request(`/api/wardrobe/${itemId}`, { method: 'PATCH', body: updates, auth: true })
   return { ...item, image_url: resolveImageUrl(item.image_url) }
 }
 
 export async function deleteItem(itemId) {
-  return request(`/api/wardrobe/${itemId}`, { method: 'DELETE' })
+  return request(`/api/wardrobe/${itemId}`, { method: 'DELETE', auth: true })
 }
 
 // ── AI Stylist ───────────────────────────────────────────────────────────────
 
 /**
  * @param {string} occasion
- * @param {string} userId
  * @returns {Promise<{occasion, outfit: {top,bottom,shoes,accessory}, reasoning, recommendation_id}>}
  */
-export async function getRecommendation(occasion, userId) {
+export async function getRecommendation(occasion) {
   return request('/api/chat/recommend', {
     method: 'POST',
-    body: { occasion, user_id: userId },
+    body: { occasion },
+    auth: true,
   })
 }
 
@@ -158,25 +123,24 @@ export async function uploadPhoto(file) {
 /**
  * @param {string} personImageUrl   Server-hosted URL (from uploadPhoto)
  * @param {string[]} garmentItemIds Wardrobe item ids to composite
- * @param {string} userId
  * @returns {Promise<{result_image_url: string}>}
  */
-export async function getTryOn(personImageUrl, garmentItemIds, userId) {
+export async function getTryOn(personImageUrl, garmentItemIds) {
   // The backend stores absolute-resolved URLs as image_url on wardrobe items,
   // but expects the raw stored path back; strip the API base if present.
   const stripBase = (url) => url.replace(BASE_URL, '')
   const res = await request('/api/tryon', {
     method: 'POST',
     body: {
-      user_id: userId,
       person_image_url: stripBase(personImageUrl),
       wardrobe_item_ids: garmentItemIds,
     },
+    auth: true,
   })
   return { ...res, result_image_url: resolveImageUrl(res.result_image_url) }
 }
 
-export async function getTryOnHistory(userId) {
-  const items = await request(`/api/tryon/${encodeURIComponent(userId)}`)
+export async function getTryOnHistory() {
+  const items = await request('/api/tryon', { auth: true })
   return items.map((i) => ({ ...i, result_image_url: resolveImageUrl(i.result_image_url) }))
 }

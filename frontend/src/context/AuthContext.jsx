@@ -1,80 +1,80 @@
 import { createContext, useContext, useState, useEffect } from 'react'
-import { login as apiLogin, signup as apiSignup, getCurrentUser, updateProfile as apiUpdateProfile, setToken, getToken } from '../services/api.js'
+import { supabase } from '../services/supabaseClient.js'
+import { getCurrentUser, updateProfile as apiUpdateProfile } from '../services/api.js'
 
 const AuthContext = createContext(null)
-
-const USER_KEY = 'wardrobe_user'
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [initializing, setInitializing] = useState(true)
 
-  // On mount: if a token is stored, verify it's still valid against the backend.
+  // supabase-js persists the session itself (localStorage) and keeps it
+  // fresh (token refresh, multi-tab sync) -- we only need to react to it,
+  // never manage a token ourselves.
   useEffect(() => {
     let cancelled = false
 
-    async function restoreSession() {
-      const token = getToken()
-      const storedUser = localStorage.getItem(USER_KEY)
-      if (!token || !storedUser) {
-        setInitializing(false)
+    async function syncFromSession(session) {
+      if (!session) {
+        if (!cancelled) setUser(null)
         return
       }
-      // Optimistically show the cached user, then confirm with the server.
       try {
-        setUser(JSON.parse(storedUser))
+        const profile = await getCurrentUser()
+        if (!cancelled) setUser(profile)
       } catch {
-        /* ignore malformed cache */
-      }
-      try {
-        const freshUser = await getCurrentUser()
-        if (!cancelled) {
-          setUser(freshUser)
-          localStorage.setItem(USER_KEY, JSON.stringify(freshUser))
-        }
-      } catch {
-        // Token expired/invalid — log out silently.
-        if (!cancelled) {
-          setToken(null)
-          localStorage.removeItem(USER_KEY)
-          setUser(null)
-        }
-      } finally {
-        if (!cancelled) setInitializing(false)
+        if (!cancelled) setUser(null)
       }
     }
 
-    restoreSession()
-    return () => { cancelled = true }
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      syncFromSession(session).finally(() => {
+        if (!cancelled) setInitializing(false)
+      })
+    })
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      syncFromSession(session)
+    })
+
+    return () => {
+      cancelled = true
+      subscription.subscription.unsubscribe()
+    }
   }, [])
 
-  function persistSession(token, userData) {
-    setToken(token)
-    localStorage.setItem(USER_KEY, JSON.stringify(userData))
-    setUser(userData)
-  }
-
   async function login(email, password) {
-    const { token, user: userData } = await apiLogin(email, password)
-    persistSession(token, userData)
-    return userData
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) throw new Error(error.message)
+    const profile = await getCurrentUser()
+    setUser(profile)
+    return profile
   }
 
   async function signup(username, email, password, stylePreference = 'no_preference') {
-    const { token, user: userData } = await apiSignup(username, email, password, stylePreference)
-    persistSession(token, userData)
-    return userData
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { username, style_preference: stylePreference } },
+    })
+    if (error) throw new Error(error.message)
+    if (!data.session) {
+      // Email confirmation is enabled on this Supabase project -- there's
+      // no active session yet for getCurrentUser() to use.
+      throw new Error('Account created — check your email to confirm it, then log in.')
+    }
+    const profile = await getCurrentUser()
+    setUser(profile)
+    return profile
   }
 
   function logout() {
-    setToken(null)
-    localStorage.removeItem(USER_KEY)
+    supabase.auth.signOut()
     setUser(null)
   }
 
   async function updateProfile(updates) {
     const updatedUser = await apiUpdateProfile(updates)
-    localStorage.setItem(USER_KEY, JSON.stringify(updatedUser))
     setUser(updatedUser)
     return updatedUser
   }

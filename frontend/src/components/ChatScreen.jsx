@@ -145,7 +145,7 @@ export default function ChatScreen() {
   // Pre-load wardrobe for ID resolution in bot replies
   useEffect(() => {
     if (!user) return
-    getWardrobe(user.user_id).then(setWardrobeItems).catch(console.error)
+    getWardrobe().then(setWardrobeItems).catch(console.error)
   }, [user])
 
   // Scroll to newest message
@@ -173,7 +173,7 @@ export default function ChatScreen() {
     setLoading(true)
 
     try {
-      const reply = await getRecommendation(trimmed, user.user_id)
+      const reply = await getRecommendation(trimmed)
       const botMsg = { id: Date.now() + 1, role: 'bot', reply }
       setMessages((prev) => [...prev, botMsg])
     } catch (err) {

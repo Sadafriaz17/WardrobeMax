@@ -90,7 +90,7 @@ function ClosetScreen() {
   const refresh = useCallback(() => {
     if (!user) return
     setLoading(true)
-    getWardrobe(user.user_id)
+    getWardrobe()
       .then(setItems)
       .catch((err) => console.error('getWardrobe failed:', err))
       .finally(() => setLoading(false))
@@ -118,7 +118,7 @@ function ClosetScreen() {
         onUpdated={handleUpdated}
         onDeleted={handleDeleted}
       />
-      <UploadButton userId={user?.user_id} onUploaded={handleUploaded} />
+      <UploadButton onUploaded={handleUploaded} />
     </>
   )
 }

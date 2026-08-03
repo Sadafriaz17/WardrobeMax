@@ -11,7 +11,6 @@
  *       already persisted server-side by this point — see api.js).
  *
  * Props:
- *   userId     {string}    current user's id, sent with the upload
  *   onUploaded {function}  called with the newly created item on success
  */
 
@@ -28,7 +27,7 @@ const TAG_CLASSES = {
   season:    'tag-chip season',
 }
 
-export default function UploadButton({ userId, onUploaded }) {
+export default function UploadButton({ onUploaded }) {
   const [open,       setOpen]       = useState(false)
   const [loading,    setLoading]    = useState(false)
   const [result,     setResult]     = useState(null)  // WardrobeItem | null
@@ -52,7 +51,7 @@ export default function UploadButton({ userId, onUploaded }) {
   }
 
   async function handleFile(file) {
-    if (!file || !userId) return
+    if (!file) return
 
     // Show preview immediately from blob URL
     const blobUrl = URL.createObjectURL(file)
@@ -62,7 +61,7 @@ export default function UploadButton({ userId, onUploaded }) {
     setError(null)
 
     try {
-      const item = await uploadItem(file, userId)
+      const item = await uploadItem(file)
       setResult(item)
     } catch (err) {
       console.error('uploadItem failed:', err)

@@ -1,23 +1,20 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List, Literal
 from datetime import datetime
 
 StylePreference = Literal["feminine", "masculine", "no_preference"]
 
-class UserBase(BaseModel):
+
+class UserResponse(BaseModel):
+    id: str
     username: Optional[str] = None
     email: Optional[str] = None
     style_preference: StylePreference = "no_preference"
-
-class UserCreate(UserBase):
-    user_id: str
-
-class UserResponse(UserBase):
-    user_id: str
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
 
 class UserUpdate(BaseModel):
     """PATCH semantics -- only provided fields change."""
@@ -25,34 +22,17 @@ class UserUpdate(BaseModel):
     style_preference: Optional[StylePreference] = None
 
 
-# ── Auth ─────────────────────────────────────────────────────────────────────
-
-class SignupRequest(BaseModel):
-    username: str
-    email: str
-    password: str = Field(min_length=8)
-    style_preference: StylePreference = "no_preference"
-
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    user: UserResponse
-
-
 class WardrobeItemBase(BaseModel):
-    user_id: str = "test_user_1"
     image_url: str
     type: str
     color: str
     formality: str  # Options: 'casual', 'semi-formal', 'formal'
     season: str     # Options: 'summer', 'winter', 'all-season'
 
+
 class WardrobeItemCreate(WardrobeItemBase):
-    id: Optional[str] = None  # Auto-generated UUID if omitted
+    pass  # id + user_id are server-assigned
+
 
 class WardrobeItemUpdate(BaseModel):
     """All fields optional — PATCH semantics, only provided fields change."""
@@ -62,60 +42,57 @@ class WardrobeItemUpdate(BaseModel):
     formality: Optional[str] = None
     season: Optional[str] = None
 
+
 class WardrobeItemResponse(WardrobeItemBase):
     id: str
+    user_id: str
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class OutfitItemBase(BaseModel):
+class OutfitItemCreate(BaseModel):
     wardrobe_item_id: str
     role: str  # Options: 'top', 'bottom', 'outerwear', 'shoes', 'accessory'
 
-class OutfitItemCreate(OutfitItemBase):
-    pass
 
-class OutfitItemResponse(OutfitItemBase):
+class OutfitItemResponse(OutfitItemCreate):
     id: int
     outfit_id: str
 
     model_config = ConfigDict(from_attributes=True)
 
-class OutfitBase(BaseModel):
-    user_id: str = "test_user_1"
+
+class OutfitCreate(BaseModel):
     name: str
     occasion: Optional[str] = None
-
-class OutfitCreate(OutfitBase):
-    id: Optional[str] = None
     items: List[OutfitItemCreate] = []
 
-class OutfitResponse(OutfitBase):
+
+class OutfitResponse(BaseModel):
     id: str
+    user_id: str
+    name: str
+    occasion: Optional[str] = None
     created_at: datetime
     items: List[OutfitItemResponse] = []
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class ChatMessageBase(BaseModel):
+class ChatMessageCreate(BaseModel):
     sender: str  # Options: 'user', 'assistant'
     message: str
 
-class ChatMessageCreate(ChatMessageBase):
-    pass
 
-class ChatMessageResponse(ChatMessageBase):
+class ChatMessageResponse(ChatMessageCreate):
     id: int
     session_id: str
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
-class ChatSessionCreate(BaseModel):
-    user_id: str = "test_user_1"
 
 class ChatSessionResponse(BaseModel):
     id: str
@@ -127,41 +104,15 @@ class ChatSessionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class RecommendationItemCreate(BaseModel):
-    wardrobe_item_id: str
-
-class RecommendationItemResponse(BaseModel):
-    id: int
-    recommendation_id: str
-    wardrobe_item_id: str
-
-    model_config = ConfigDict(from_attributes=True)
-
-class StylistRecommendationCreate(BaseModel):
-    user_id: str = "test_user_1"
-    session_id: Optional[str] = None
-    reasoning: str
-    item_ids: List[str] = []
-
-class StylistRecommendationResponse(BaseModel):
-    id: str
-    user_id: str
-    session_id: Optional[str] = None
-    reasoning: str
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class TryonRequestBase(BaseModel):
-    user_id: str = "test_user_1"
+class TryonRequestCreate(BaseModel):
     person_image_url: str
-
-class TryonRequestCreate(TryonRequestBase):
     wardrobe_item_ids: List[str] = []
 
-class TryonRequestResponse(TryonRequestBase):
+
+class TryonRequestResponse(BaseModel):
     id: str
+    user_id: str
+    person_image_url: str
     status: str  # Options: 'pending', 'processing', 'completed', 'failed'
     result_image_url: Optional[str] = None
     error_message: Optional[str] = None
@@ -179,10 +130,11 @@ class OutfitPick(BaseModel):
     shoes: Optional[str] = None
     accessory: Optional[str] = None
 
+
 class RecommendRequest(BaseModel):
-    user_id: str = "test_user_1"
     occasion: str
     session_id: Optional[str] = None  # attach to an existing chat session if provided
+
 
 class RecommendResponse(BaseModel):
     occasion: str

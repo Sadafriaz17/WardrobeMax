@@ -1,80 +1,71 @@
 """
-app/auth.py — password hashing + JWT session handling.
+app/auth.py — Supabase Auth verification.
 
-WardrobeMax uses simple bearer-token auth: signup/login return a JWT,
-the frontend stores it and sends it as `Authorization: Bearer <token>`,
-and protected endpoints resolve the current user from it via
-`get_current_user`.
+Signup/login now happen client-side via supabase-js directly against
+Supabase Auth (see frontend/src/context/AuthContext.jsx) -- this backend
+never sees a password. Every protected endpoint instead receives the
+resulting Supabase access token as `Authorization: Bearer <token>`, which
+this module verifies and turns into a Supabase client authenticated as that
+user, so downstream table() queries run under Postgres Row Level Security
+scoped to their own rows.
 """
-import os
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
 from typing import Optional
 
-import bcrypt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
-from sqlalchemy.orm import Session
+from fastapi import Header, HTTPException, status
+from supabase import Client
 
-from app.database import get_db
-from app import models
-
-# ── Config ───────────────────────────────────────────────────────────────────
-# In production, set JWT_SECRET_KEY in your .env — this fallback is fine for
-# local dev only.
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "dev-only-insecure-secret-change-me")
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
-
-# tokenUrl points at our login endpoint; auto_error=False lets us return a
-# clean 401 with our own message instead of FastAPI's default.
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
-
-_BCRYPT_MAX_BYTES = 72  # bcrypt silently ignores bytes beyond this
+from app.database import get_anon_client
 
 
-def hash_password(password: str) -> str:
-    truncated = password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
-    return bcrypt.hashpw(truncated, bcrypt.gensalt()).decode("utf-8")
+@dataclass
+class CurrentUser:
+    # The caller's public.users row (id, username, email, style_preference, ...)
+    profile: dict
+    # A Supabase client authenticated as this user -- use this for every
+    # table() query in the endpoint, not get_anon_client(), or RLS will
+    # silently return zero rows.
+    db: Client
 
 
-def verify_password(plain_password: str, password_hash: str) -> bool:
-    truncated = plain_password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
-    return bcrypt.checkpw(truncated, password_hash.encode("utf-8"))
-
-
-def create_access_token(user_id: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    payload = {"sub": user_id, "exp": expire}
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-
-
-def decode_access_token(token: str) -> Optional[str]:
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return payload.get("sub")
-    except JWTError:
-        return None
-
-
-def get_current_user(
-    token: Optional[str] = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
-) -> models.User:
+def get_current_user(authorization: Optional[str] = Header(default=None)) -> CurrentUser:
     """Resolve the logged-in user from the bearer token, or raise 401."""
     credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise credentials_error
+
+    token = authorization.split(" ", 1)[1].strip()
     if not token:
         raise credentials_error
 
-    user_id = decode_access_token(token)
-    if not user_id:
+    client = get_anon_client()
+    try:
+        auth_response = client.auth.get_user(token)
+    except Exception:
+        raise credentials_error
+    if not auth_response or not auth_response.user:
         raise credentials_error
 
-    user = db.query(models.User).filter(models.User.user_id == user_id).first()
-    if not user:
-        raise credentials_error
-    return user
+    # From this point on, this client's table() calls run as the
+    # authenticated user, which is what makes RLS scope queries to their
+    # own rows instead of the anon role (which owns no rows).
+    client.postgrest.auth(token)
+
+    # Not .single() -- that raises on zero rows instead of returning an
+    # empty list, which would surface as a 500 instead of the clean 404 below.
+    profile_res = client.table("users").select("*").eq("id", auth_response.user.id).execute()
+    if not profile_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                "No profile row found for this account -- the "
+                "on_auth_user_created trigger (see backend/supabase/schema.sql) "
+                "may not have run."
+            ),
+        )
+
+    return CurrentUser(profile=profile_res.data[0], db=client)
