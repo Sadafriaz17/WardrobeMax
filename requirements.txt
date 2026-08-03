@@ -26,8 +26,11 @@ python-dotenv>=1.0.1
 pydantic>=2.7.0
 requests>=2.31.0
 
-# -- ml/chatbot, ml/tagging (Gemini) --
+# -- ml/tagging (Gemini) --
 google-genai>=1.0.0
+
+# -- ml/chatbot (Groq) --
+groq>=1.6.0
 
 # -- ml/tryon --
 gradio_client>=1.0.0

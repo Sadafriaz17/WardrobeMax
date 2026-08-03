@@ -1,5 +1,5 @@
 """Manual smoke test: runs recommend_outfit() across a few occasions using
-the shared mock wardrobe. Requires GEMINI_API_KEY (see .env.example).
+the shared mock wardrobe. Requires GROQ_API_KEY (see .env.example).
 
     .venv/bin/python test_recommend.py
 """

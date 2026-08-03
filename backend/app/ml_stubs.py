@@ -68,7 +68,7 @@ def tag_image(image_bytes: bytes) -> dict:
 
 
 def recommend_outfit(occasion: str, wardrobe: list[dict], style_preference: str | None = None) -> dict:
-    """Delegates to the real ml/chatbot implementation (Gemini-backed)."""
+    """Delegates to the real ml/chatbot implementation (Groq-backed)."""
     return _real_recommend_outfit(occasion, wardrobe, style_preference=style_preference)
 
 

@@ -53,11 +53,14 @@ separate bottom is needed") -- callers that need to distinguish "a top" from
 available since it's from the caller's wardrobe list), not infer it from
 which slot it landed in.
 
-Backed by the **Gemini API** (free tier), called via the `google-genai` SDK
-with structured output (`response_schema`) so the model is constrained to
-the response shape. A guardrail in `recommend_outfit()` nulls out any item
-id the model returns that isn't actually present in the wardrobe passed in
-— the model is untrusted for id correctness even with structured output.
+Backed by the **Groq API** (free tier), model `openai/gpt-oss-20b`, using
+Groq's strict `json_schema` structured output (constrained decoding) so the
+model is constrained to the response shape -- `gpt-oss-20b`/`gpt-oss-120b`
+are currently the only models on Groq supporting strict mode, see
+[Groq's structured outputs docs](https://console.groq.com/docs/structured-outputs).
+A guardrail in `recommend_outfit()` still nulls out any item id the model
+returns that isn't actually present in the wardrobe passed in — the model
+is untrusted for id correctness even with structured output.
 
 ## Setup
 
@@ -73,15 +76,16 @@ cd ml/chatbot
 cp .env.example .env   # then paste your key into .env
 ```
 
-### Getting a Gemini API key
+### Getting a Groq API key
 
-1. Go to https://aistudio.google.com/apikey
-2. Click "Create API key" (free tier, no card required)
-3. Put it in `ml/chatbot/.env` as `GEMINI_API_KEY=...` (never commit this
+1. Go to https://console.groq.com/keys
+2. Click "Create API Key" (free tier, no card required)
+3. Put it in `ml/chatbot/.env` as `GROQ_API_KEY=...` (never commit this
    file — it's gitignored at the repo root)
 
-Optional: override the model via `GEMINI_MODEL` in `.env` (defaults to
-`gemini-2.5-flash`).
+Optional: override the model via `GROQ_MODEL` in `.env` (defaults to
+`openai/gpt-oss-20b`) -- if you change it, confirm the new model still
+supports strict `json_schema` mode or `recommend_outfit()` will error.
 
 ## Testing
 
@@ -96,17 +100,19 @@ across four occasions (formal, casual, weather-specific, and a mixed
 formal+seasonal case) and writes full output + per-call latency to
 `test_output.json`.
 
-## Measured latency (2026-08-01, gemini-2.5-flash, free tier)
+## Measured latency (2026-08-03, openai/gpt-oss-20b via Groq, free tier)
 
 | Occasion                 | Latency |
 |---------------------------|---------|
-| job interview              | 4.16s   |
-| casual weekend brunch       | 4.03s   |
-| beach day in summer         | 3.83s   |
-| winter dinner party         | 4.35s   |
+| job interview              | 1.11s   |
+| casual weekend brunch       | 2.69s   |
+| beach day in summer         | 1.27s   |
+| winter dinner party         | 3.80s   |
 
-~4s end-to-end per call (network + generation). No caching or streaming —
-each call is a single blocking `generate_content` request.
+Faster and more variable than the previous Gemini setup (~4s flat) --
+consistent with Groq's inference speed, though a wider spread call-to-call.
+No caching or streaming — each call is a single blocking
+`chat.completions.create` request.
 
 ## Known limitation
 

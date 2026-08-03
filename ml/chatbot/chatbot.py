@@ -1,4 +1,4 @@
-"""Occasion-aware outfit recommendation, backed by the Gemini API.
+"""Occasion-aware outfit recommendation, backed by the Groq API.
 
 Exposes a single function, recommend_outfit(), for the backend to call
 directly (in-process) or wrap in an HTTP endpoint. This module never touches
@@ -10,13 +10,15 @@ import os
 from typing import Optional
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+from groq import Groq
 from pydantic import BaseModel
 
 load_dotenv()
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+# gpt-oss models are currently the only ones on Groq supporting strict
+# json_schema structured output (constrained decoding, not best-effort) --
+# see https://console.groq.com/docs/structured-outputs.
+DEFAULT_MODEL = "openai/gpt-oss-20b"
 
 _BASE_SYSTEM_INSTRUCTION = (
     "You are a wardrobe stylist. Given an occasion and a JSON list of the "
@@ -77,15 +79,42 @@ class _ChatbotResponse(BaseModel):
     reasoning: str
 
 
-def _client() -> genai.Client:
-    api_key = os.environ.get("GEMINI_API_KEY")
+# Hand-written rather than derived from the pydantic models above -- Groq's
+# strict mode rejects schemas with pydantic's auto-generated "default"/anyOf
+# metadata. Optionality is expressed via a ["string", "null"] type union and
+# every field listed in "required" instead (same convention OpenAI's
+# structured outputs uses, which this mirrors).
+_RESPONSE_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "occasion": {"type": "string"},
+        "outfit": {
+            "type": "object",
+            "properties": {
+                "top": {"type": ["string", "null"]},
+                "bottom": {"type": ["string", "null"]},
+                "shoes": {"type": ["string", "null"]},
+                "accessory": {"type": ["string", "null"]},
+            },
+            "required": ["top", "bottom", "shoes", "accessory"],
+            "additionalProperties": False,
+        },
+        "reasoning": {"type": "string"},
+    },
+    "required": ["occasion", "outfit", "reasoning"],
+    "additionalProperties": False,
+}
+
+
+def _client() -> Groq:
+    api_key = os.environ.get("GROQ_API_KEY")
     if not api_key:
         raise RuntimeError(
-            "GEMINI_API_KEY is not set. Get a free-tier key at "
-            "https://aistudio.google.com/apikey and put it in "
+            "GROQ_API_KEY is not set. Get a free key at "
+            "https://console.groq.com/keys and put it in "
             "ml/chatbot/.env (see .env.example)."
         )
-    return genai.Client(api_key=api_key)
+    return Groq(api_key=api_key)
 
 
 def recommend_outfit(
@@ -128,23 +157,29 @@ def recommend_outfit(
     )
 
     client = _client()
-    model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
+    model = os.environ.get("GROQ_MODEL", DEFAULT_MODEL)
 
     try:
-        response = client.models.generate_content(
+        response = client.chat.completions.create(
             model=model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                response_mime_type="application/json",
-                response_schema=_ChatbotResponse,
-                temperature=0.4,
-            ),
+            messages=[
+                {"role": "system", "content": system_instruction},
+                {"role": "user", "content": prompt},
+            ],
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "chatbot_response",
+                    "strict": True,
+                    "schema": _RESPONSE_JSON_SCHEMA,
+                },
+            },
+            temperature=0.4,
         )
     except Exception as exc:
-        raise RuntimeError(f"Gemini API call failed: {exc}") from exc
+        raise RuntimeError(f"Groq API call failed: {exc}") from exc
 
-    parsed = _ChatbotResponse.model_validate_json(response.text)
+    parsed = _ChatbotResponse.model_validate_json(response.choices[0].message.content)
     outfit = parsed.outfit.model_dump()
 
     # Guardrail: the model must only ever reference real wardrobe ids.

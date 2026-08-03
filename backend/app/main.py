@@ -267,9 +267,9 @@ def get_outfit_recommendation(
 ):
     """
     AI Stylist: given an occasion, pick an outfit from the user's tagged
-    wardrobe. Delegates the picking logic to ml_stubs.recommend_outfit — see
-    that module for how to swap in the real Gemini tool-calling pipeline.
-    Persists the recommendation so it shows up in chat history.
+    wardrobe. Delegates the picking logic to ml_stubs.recommend_outfit, which
+    calls the real Groq-backed ml/chatbot implementation (see that module's
+    README). Persists the recommendation so it shows up in chat history.
     """
     items_res = current.db.table("wardrobe_items").select("*").execute()
     wardrobe_dicts = [
