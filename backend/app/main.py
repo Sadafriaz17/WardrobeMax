@@ -320,6 +320,70 @@ def get_my_tryon_requests(current: auth_utils.CurrentUser = Depends(auth_utils.g
     return res.data
 
 
+@app.get("/api/tryon/history", response_model=schemas.TryOnHistoryResponse)
+def get_tryon_history(
+    limit: int = 20,
+    offset: int = 0,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """
+    Fetch the authenticated user's try-on history, most recent first.
+
+    Paginated via limit/offset (limit defaults to 20, capped at 100). RLS
+    scopes every query to the caller's own rows -- no explicit user_id filter
+    needed. Each request embeds its individual garments (joined through
+    tryon_request_items -> wardrobe_items) so the frontend can render each
+    piece (shirt, trousers, ...) as a separate object with its own image and
+    label, not one concatenated image.
+    """
+    limit = max(1, min(limit, 100))
+    offset = max(0, offset)
+
+    res = (
+        current.db.table("tryon_requests")
+        .select("*, garments:tryon_request_items(wardrobe_item_id, wardrobe_item:wardrobe_items(image_url, type))")
+        .order("created_at", desc=True)
+        .range(offset, offset + limit - 1)
+        .execute()
+    )
+
+    count_res = (
+        current.db.table("tryon_requests")
+        .select("id", count="exact")
+        .execute()
+    )
+
+    items = []
+    for req in res.data:
+        garments = []
+        for row in req.get("garments") or []:
+            wardrobe_item = row.get("wardrobe_item") or {}
+            garments.append(
+                schemas.TryOnHistoryItemGarment(
+                    wardrobe_item_id=wardrobe_item.get("id") or row.get("wardrobe_item_id", ""),
+                    image_url=wardrobe_item.get("image_url", ""),
+                    label=wardrobe_item.get("type", ""),
+                )
+            )
+        items.append(
+            schemas.TryOnHistoryItem(
+                id=req["id"],
+                result_image_url=req.get("result_image_url"),
+                status=req["status"],
+                created_at=req["created_at"],
+                completed_at=req.get("completed_at"),
+                garments=garments,
+            )
+        )
+
+    return schemas.TryOnHistoryResponse(
+        items=items,
+        total=count_res.count,
+        limit=limit,
+        offset=offset,
+    )
+
+
 @app.get("/api/tryon/request/{request_id}", response_model=schemas.TryonRequestResponse)
 def get_tryon_request(
     request_id: str,

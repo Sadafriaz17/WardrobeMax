@@ -153,7 +153,23 @@ export async function getTryOn(personImageUrl, garmentItemIds) {
   return { ...res, result_image_url: resolveImageUrl(res.result_image_url) }
 }
 
-export async function getTryOnHistory() {
-  const items = await request('/api/tryon', { auth: true })
-  return items.map((i) => ({ ...i, result_image_url: resolveImageUrl(i.result_image_url) }))
+/**
+ * Fetch try-on history (most recent first), with each request's garments
+ * broken out individually (image + label per piece).
+ * @param {{ limit?: number, offset?: number }} [opts]
+ * @returns {Promise<{items: Array, total: number, limit: number, offset: number}>}
+ */
+export async function getTryOnHistory({ limit = 20, offset = 0 } = {}) {
+  const res = await request(`/api/tryon/history?limit=${limit}&offset=${offset}`, { auth: true })
+  return {
+    ...res,
+    items: res.items.map((item) => ({
+      ...item,
+      result_image_url: resolveImageUrl(item.result_image_url),
+      garments: (item.garments || []).map((g) => ({
+        ...g,
+        image_url: resolveImageUrl(g.image_url),
+      })),
+    })),
+  }
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Routes, Route, NavLink, Link, useNavigate, Navigate } from 'react-router-dom'
-import { Shirt, MessageCircle, Sparkles } from 'lucide-react'
+import { Shirt, MessageCircle, Sparkles, History } from 'lucide-react'
 import LandingPage   from './pages/LandingPage.jsx'
 import AuthScreen    from './pages/AuthScreen.jsx'
 import WardrobeGrid  from './components/WardrobeGrid.jsx'
@@ -8,6 +8,7 @@ import UploadButton  from './components/UploadButton.jsx'
 import ChatScreen    from './components/ChatScreen.jsx'
 import TryOnScreen   from './components/TryOnScreen.jsx'
 import ProfileScreen from './pages/ProfileScreen.jsx'
+import TryOnHistory  from './pages/TryOnHistory.jsx'
 import UserMenu      from './components/UserMenu.jsx'
 import { useAuth } from './context/AuthContext.jsx'
 import { getWardrobe } from './services/api.js'
@@ -27,9 +28,10 @@ function TopBar() {
 
 // ── Bottom Nav ────────────────────────────────────────────────────────────────
 const NAV_ITEMS = [
-  { to: '/closet',  label: 'Closet',  Icon: Shirt         },
-  { to: '/stylist', label: 'Stylist', Icon: MessageCircle },
-  { to: '/try-on',  label: 'Try-On',  Icon: Sparkles      },
+  { to: '/closet',         label: 'Closet',       Icon: Shirt         },
+  { to: '/stylist',        label: 'Stylist',      Icon: MessageCircle },
+  { to: '/try-on',         label: 'Try-On',       Icon: Sparkles      },
+  { to: '/try-on/history', label: 'Your Outfits', Icon: History       },
 ]
 
 function BottomNav() {
@@ -39,6 +41,7 @@ function BottomNav() {
         <NavLink
           key={to}
           to={to}
+          end={to === '/try-on'}
           id={`nav-${to.replace('/', '')}`}
           className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
           aria-label={label}
@@ -161,6 +164,16 @@ export default function App() {
           <ProtectedRoute>
             <AppShell>
               <TryOnScreen />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/try-on/history"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <TryOnHistory />
             </AppShell>
           </ProtectedRoute>
         }

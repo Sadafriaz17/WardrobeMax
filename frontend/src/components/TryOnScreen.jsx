@@ -21,7 +21,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useLocation, Link } from 'react-router-dom'
-import { ZoomIn, ZoomOut, RotateCcw, PersonStanding, ImagePlus, Sparkles, Download } from 'lucide-react'
+import { ZoomIn, ZoomOut, RotateCcw, PersonStanding, ImagePlus, Sparkles, Download, History, ChevronRight } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import { getTryOn, uploadPhoto } from '../services/api.js'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -207,7 +207,7 @@ export default function TryOnScreen() {
               <span
                 style={{
                   fontSize: 12,
-                  color: 'var(--camel-light)',
+                  color: 'var(--green-dark)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 4,
@@ -234,6 +234,20 @@ export default function TryOnScreen() {
             {error}
           </div>
         )}
+
+        {/* History link */}
+        <div style={{ padding: '0 var(--sp-md) var(--sp-md)', display: 'flex', justifyContent: 'center' }}>
+          <Link
+            to="/try-on/history"
+            className="chip"
+            id="tryon-history-link"
+            aria-label="View try-on history"
+          >
+            <History size={14} strokeWidth={2} aria-hidden="true" />
+            View try-on history
+            <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+          </Link>
+        </div>
 
         {/* Pose control bar — all aria-disabled ("Coming soon") */}
         <div className="pose-bar" role="toolbar" aria-label="Pose controls (coming soon)">

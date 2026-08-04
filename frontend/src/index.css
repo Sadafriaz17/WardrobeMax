@@ -203,11 +203,11 @@ input, textarea {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: var(--ink);
+  background: var(--green);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--surface);
+  color: var(--ink);
   font-size: 14px;
   font-weight: 700;
   font-family: 'Space Grotesk', sans-serif;
@@ -874,11 +874,10 @@ input, textarea {
 }
 
 .tryon-card {
-  background: var(--dark-surface);
+  background: var(--surface);
   border-radius: var(--r-card);
   overflow: hidden;
-  border: 1px solid var(--dark-border);
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.30);
+  box-shadow: var(--shadow-md);
 }
 
 .tryon-card-header {
@@ -892,7 +891,7 @@ input, textarea {
   font-family: 'Space Grotesk', sans-serif;
   font-weight: 700;
   font-size: 18px;
-  color: var(--surface);
+  color: var(--ink);
   letter-spacing: -0.3px;
 }
 .tryon-wordmark em {
@@ -905,7 +904,7 @@ input, textarea {
   border-radius: var(--r-chip);
   background: var(--green-soft);
   border: 1px solid rgba(0, 208, 102, 0.35);
-  color: var(--green-light);
+  color: var(--green-dark);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -928,8 +927,8 @@ input, textarea {
   border-radius: var(--r-tile);
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  background: var(--dark-bg);
-  border: 2px dashed var(--dark-border);
+  background: var(--surface-2);
+  border: 2px dashed var(--bg-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -938,7 +937,7 @@ input, textarea {
 }
 .photo-stage.has-image {
   border-style: solid;
-  border-color: var(--dark-border);
+  border-color: var(--bg-3);
 }
 .photo-stage img {
   width: 100%;
@@ -958,7 +957,7 @@ input, textarea {
 }
 .photo-stage-placeholder p {
   font-size: 13px;
-  color: var(--surface);
+  color: var(--ink-2);
   opacity: 0.6;
 }
 
@@ -989,9 +988,9 @@ input, textarea {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--dark-border);
-  color: var(--surface);
+  background: var(--surface-2);
+  border: 1px solid var(--bg-3);
+  color: var(--ink-2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1047,18 +1046,18 @@ input, textarea {
   gap: 6px;
   padding: 9px 16px;
   border-radius: var(--r-pill);
-  border: 1.5px solid var(--dark-border);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--surface);
+  border: 1.5px solid var(--bg-3);
+  background: var(--surface-2);
+  color: var(--ink-2);
   font-size: 12px;
   font-weight: 600;
   transition: all 0.18s;
   opacity: 0.85;
 }
 .photo-upload-btn:hover {
-  background: rgba(255, 255, 255, 0.10);
+  background: var(--surface-3);
   border-color: var(--green);
-  color: var(--green-light);
+  color: var(--green-dark);
   opacity: 1;
 }
 
@@ -1907,4 +1906,299 @@ input, textarea {
 .user-dropdown-item:hover {
   background: var(--green-soft);
   color: var(--ink);
+}
+
+/* ============================================================
+   Try-On History Screen
+   ============================================================ */
+
+.tryon-history-screen {
+  min-height: calc(100vh - 64px - 76px);
+  padding-bottom: var(--sp-md);
+  position: relative;
+}
+
+/* ── Grid ──────────────────────────────────────────────────── */
+.tryon-history-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: var(--sp-md);
+}
+
+@media (min-width: 641px) {
+  .tryon-history-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1025px) {
+  .tryon-history-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Result card */
+.tryon-history-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tryon-history-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-tile);
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.22s var(--ease-out), box-shadow 0.22s var(--ease-out);
+}
+
+.tryon-history-card:hover .tryon-history-thumb {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+
+.tryon-history-card:active .tryon-history-thumb {
+  transform: scale(0.97);
+}
+
+.tryon-history-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+}
+
+.tryon-history-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tryon-history-card-date {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tryon-history-card-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-transform: capitalize;
+}
+
+/* Empty state */
+.tryon-history-empty {
+  grid-column: 1 / -1;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-card);
+  padding: var(--sp-xl) var(--sp-lg);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-md);
+}
+
+.tryon-history-empty h3 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tryon-history-empty p {
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+/* ── Slide-in side panel ───────────────────────────────────── */
+.tryon-history-panel-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tryon-history-panel-wrap.open {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* Scrim — semi-transparent backdrop filling the rest of the viewport */
+.tryon-history-panel-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 20, 20, 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 0.3s var(--ease-out);
+}
+
+.tryon-history-panel-wrap.open::before {
+  opacity: 1;
+}
+
+/* Chevron toggle handle — docked to the panel's left edge (desktop) */
+.tryon-history-panel-toggle {
+  position: fixed;
+  top: 50%;
+  right: 308px; /* panel width + a small overhang */
+  transform: translateY(-50%);
+  width: 28px;
+  height: 56px;
+  border-radius: 12px 0 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-right: none;
+  box-shadow: var(--shadow-md);
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 302;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease-out), right 0.3s var(--ease-out);
+  visibility: hidden;
+}
+
+.tryon-history-panel-wrap.open .tryon-history-panel-toggle {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* The panel body */
+.tryon-history-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 300px;
+  max-width: 100vw;
+  background: var(--bg);
+  border-left: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-lg);
+  padding: var(--sp-lg) var(--sp-md) calc(var(--sp-xl) + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  transform: translateX(100%);
+  transition: transform 0.3s var(--ease-out);
+  z-index: 301;
+}
+
+.tryon-history-panel-wrap.open .tryon-history-panel {
+  transform: translateX(0);
+}
+
+.tryon-history-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sp-lg);
+}
+
+.tryon-history-panel-result {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-tile);
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--glass-border);
+  margin-bottom: var(--sp-md);
+}
+
+.tryon-history-panel-result img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Garment cards */
+.tryon-history-garments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+
+.tryon-history-garment {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-card);
+  padding: var(--sp-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+.tryon-history-garment-img {
+  flex-shrink: 0;
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.tryon-history-garment-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tryon-history-garment-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tryon-history-garment-label {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  text-transform: capitalize;
+}
+
+.tryon-history-garments-empty {
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+/* Mobile: full-width slide-up drawer */
+@media (max-width: 640px) {
+  .tryon-history-panel {
+    width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--glass-border);
+    border-radius: var(--r-modal) var(--r-modal) 0 0;
+    transform: translateY(100%);
+  }
+
+  .tryon-history-panel-wrap.open .tryon-history-panel {
+    transform: translateY(0);
+  }
+
+  .tryon-history-panel-toggle {
+    display: none;
+  }
 }

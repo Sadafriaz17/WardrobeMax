@@ -124,6 +124,36 @@ class TryonRequestResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class TryOnHistoryItemGarment(BaseModel):
+    """A single garment used in a try-on request.
+
+    One object per `tryon_request_items` row, joined to its wardrobe item so
+    the frontend can render each piece (shirt, trousers, ...) separately with
+    its own image and label.
+    """
+    wardrobe_item_id: str
+    image_url: str
+    label: str  # the wardrobe item's `type`, e.g. "shirt", "trousers"
+
+
+class TryOnHistoryItem(BaseModel):
+    """One try-on request in the history list, including its garments."""
+    id: str
+    result_image_url: Optional[str] = None
+    status: str  # Options: 'pending', 'processing', 'completed', 'failed'
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+    garments: List[TryOnHistoryItemGarment] = []
+
+
+class TryOnHistoryResponse(BaseModel):
+    """Paginated list of try-on requests, most recent first."""
+    items: List[TryOnHistoryItem]
+    total: int
+    limit: int
+    offset: int
+
+
 # ── AI Stylist recommendation (matches shared/contracts/chatbot_response.schema.json) ─
 
 class OutfitPick(BaseModel):
