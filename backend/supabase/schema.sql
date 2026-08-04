@@ -41,6 +41,11 @@ create table public.users (
     username          text,
     email             text unique,
     style_preference  style_preference_type not null default 'no_preference',
+    -- Saved try-on "model" photo (the person photo, not a garment) so it
+    -- doesn't have to be re-uploaded every time on the Try-On screen.
+    -- Public Supabase Storage URL, same wardrobe-images bucket/pathing as
+    -- everything else -- see backend/app/main.py's _upload_to_storage.
+    model_image_url   text,
     created_at        timestamptz not null default now(),
     updated_at        timestamptz not null default now()
 );

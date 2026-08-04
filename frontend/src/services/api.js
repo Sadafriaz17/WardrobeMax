@@ -66,15 +66,18 @@ export async function checkDb() {
 
 /** Fetch the current user's profile using the active Supabase session. */
 export async function getCurrentUser() {
-  return request('/api/users/me', { auth: true })
+  const profile = await request('/api/users/me', { auth: true })
+  return { ...profile, model_image_url: resolveImageUrl(profile.model_image_url) }
 }
 
 /**
- * Edit the current user's own profile (e.g. style_preference).
- * @param {{ username?: string, style_preference?: 'feminine'|'masculine'|'no_preference' }} updates
+ * Edit the current user's own profile (e.g. style_preference, or
+ * model_image_url to save the try-on person photo for next time).
+ * @param {{ username?: string, style_preference?: 'feminine'|'masculine'|'no_preference', model_image_url?: string }} updates
  */
 export async function updateProfile(updates) {
-  return request('/api/users/me', { method: 'PATCH', body: updates, auth: true })
+  const profile = await request('/api/users/me', { method: 'PATCH', body: updates, auth: true })
+  return { ...profile, model_image_url: resolveImageUrl(profile.model_image_url) }
 }
 
 // ── Wardrobe ─────────────────────────────────────────────────────────────────

@@ -8,17 +8,20 @@
  * Flow:
  *   1. User uploads their photo → it's sent to the backend (uploadPhoto) to
  *      get a server-hosted URL, since the try-on endpoint needs a URL the
- *      backend/ML pipeline can fetch, not a local blob URL.
+ *      backend/ML pipeline can fetch, not a local blob URL. That URL is also
+ *      saved to users.model_image_url (updateProfile) so it's prefilled on
+ *      the next visit instead of re-uploading every time.
  *   2. "Try on outfit" triggers getTryOn(personImageUrl, garmentItemIds, userId)
- *   3. Result image is shown in the photo stage.
+ *   3. Result image is shown in the photo stage, with a Download button that
+ *      fetches it as a blob and triggers a real file download.
  *
  * Pose-control bar icons are aria-disabled with "Coming soon" tooltips.
  * No fabricated fit-feedback text is generated.
  */
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useLocation, Link } from 'react-router-dom'
-import { ZoomIn, ZoomOut, RotateCcw, PersonStanding, ImagePlus, Sparkles } from 'lucide-react'
+import { ZoomIn, ZoomOut, RotateCcw, PersonStanding, ImagePlus, Sparkles, Download } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import { getTryOn, uploadPhoto } from '../services/api.js'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -33,7 +36,7 @@ const POSE_CONTROLS = [
 
 export default function TryOnScreen() {
   const location = useLocation()
-  const { user } = useAuth()
+  const { user, updateProfile } = useAuth()
   // garmentItemIds/garmentUrls passed from ChatScreen via router state
   const garmentItemIds = location.state?.garmentItemIds ?? null
   const garmentUrls    = location.state?.garmentUrls ?? null
@@ -45,8 +48,41 @@ export default function TryOnScreen() {
   const [loading,          setLoading]           = useState(false)
   const [resultUrl,        setResultUrl]         = useState(null)
   const [error,            setError]             = useState(null)
+  const [downloading,      setDownloading]       = useState(false)
 
   const photoInputRef = useRef(null)
+
+  // Prefill from the saved model photo (users.model_image_url) so it doesn't
+  // have to be re-uploaded every visit -- only if nothing's been picked yet
+  // this session, so it never clobbers a photo the user just chose.
+  useEffect(() => {
+    if (user?.model_image_url && !photoFile && !personServerUrl) {
+      setPersonServerUrl(user.model_image_url)
+      setPersonPreviewUrl(user.model_image_url)
+    }
+  }, [user, photoFile, personServerUrl])
+
+  async function handleDownload() {
+    if (!resultUrl) return
+    setDownloading(true)
+    try {
+      const res = await fetch(resultUrl)
+      const blob = await res.blob()
+      const blobUrl = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = blobUrl
+      a.download = `wardrobemax-tryon-${Date.now()}.jpg`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(blobUrl)
+    } catch (err) {
+      console.error('Download failed, falling back to opening the image:', err)
+      window.open(resultUrl, '_blank', 'noopener,noreferrer')
+    } finally {
+      setDownloading(false)
+    }
+  }
 
   async function handlePhotoChange(e) {
     const file = e.target.files?.[0]
@@ -65,6 +101,10 @@ export default function TryOnScreen() {
     try {
       const url = await uploadPhoto(file)
       setPersonServerUrl(url)
+      // Persist for next visit -- best-effort, doesn't block this try-on.
+      updateProfile({ model_image_url: url }).catch((err) => {
+        console.error('Could not save photo to profile for reuse next time:', err)
+      })
     } catch (err) {
       console.error('uploadPhoto failed:', err)
       setError('Could not upload your photo — please try again.')
@@ -163,17 +203,29 @@ export default function TryOnScreen() {
           </button>
 
           {resultUrl && (
-            <span
-              style={{
-                fontSize: 12,
-                color: 'var(--camel-light)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-              }}
-            >
-              ✓ Try-on complete
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span
+                style={{
+                  fontSize: 12,
+                  color: 'var(--camel-light)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                ✓ Try-on complete
+              </span>
+              <button
+                id="tryon-download-btn"
+                className="photo-upload-btn"
+                onClick={handleDownload}
+                disabled={downloading}
+                aria-label="Download try-on result"
+              >
+                <Download size={14} strokeWidth={2} aria-hidden="true" />
+                {downloading ? 'Downloading…' : 'Download'}
+              </button>
+            </div>
           )}
         </div>
 

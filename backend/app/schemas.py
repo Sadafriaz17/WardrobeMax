@@ -10,6 +10,7 @@ class UserResponse(BaseModel):
     username: Optional[str] = None
     email: Optional[str] = None
     style_preference: StylePreference = "no_preference"
+    model_image_url: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -20,6 +21,7 @@ class UserUpdate(BaseModel):
     """PATCH semantics -- only provided fields change."""
     username: Optional[str] = None
     style_preference: Optional[StylePreference] = None
+    model_image_url: Optional[str] = None
 
 
 class WardrobeItemBase(BaseModel):
