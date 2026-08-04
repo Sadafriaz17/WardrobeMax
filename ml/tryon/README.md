@@ -193,6 +193,18 @@ model-loading path of the public Space (verified working there as of
   with no error surfaced. Disabled deliberately since this is a private
   dev/test deployment, not a public product -- **revisit before this is
   ever exposed beyond the team.**
+- **Auth**: the endpoint requires an `X-API-Key` header, checked against
+  the `catvton-api-key` Modal Secret (`TRYON_API_KEY`) before any image
+  fetch or inference runs -- a bad/missing key gets a fast 401, not a
+  wasted GPU-second. `tryon.py`'s Stage B caller reads the matching value
+  from `TRYON_API_KEY` in `.env`. Added after finding real unattributed
+  traffic on the previously-open endpoint -- see "Known deploy gotchas."
+- **Timing instrumentation**: every request logs timestamped phase
+  durations (`[TIMING] ...` lines, greppable via `modal app logs
+  catvton-tryon`) -- container start → model ready, request received →
+  inference start → per-garment done → response ready, each tagged with a
+  short request id so concurrent requests on the same container don't get
+  their timelines confused with each other.
 
 **Deploying / redeploying:**
 
@@ -216,6 +228,15 @@ changes, and never re-download weights (they're already in the Volume).
 that in `ml/tryon/.env` as `TRYON_ENDPOINT_URL` -- `get_tryon_result()`
 picks it up automatically and stops calling the Stage A stub, with no
 other code changes needed.
+
+**Also required now**: the endpoint checks an `X-API-Key` header against
+the `catvton-api-key` Modal Secret. If that Secret doesn't exist yet:
+```bash
+modal secret create catvton-api-key TRYON_API_KEY=<some-random-value>
+```
+Put the same value in `ml/tryon/.env` as `TRYON_API_KEY` -- `tryon.py`
+attaches it to every Stage B request automatically. Without it, calls fail
+with a clear 401-specific `RuntimeError`, not a silent/confusing failure.
 
 **Contract note:** like the Stage A stub, this returns `result_image_url`
 as a base64 `data:` URI rather than a hosted `https://` URL, since there's
@@ -268,3 +289,128 @@ where that bug lived, so Stage B should structurally avoid it, not just
   a since-fixed broken deploy. No special handling was needed in our code,
   but if you're testing with raw `curl`, add `-L` or you'll only see the
   first `303`.
+- **The endpoint had no auth for its first two days deployed, and that was
+  a real problem, not just a theoretical one.** While instrumenting and
+  cold-start testing on 2026-08-04, `modal app logs` showed 14 total
+  `POST /` invocations in the visible tail against only 3 requests we'd
+  actually sent -- including a 2-garment request neither of our test
+  scripts sent, arriving concurrently with our own test window. Most
+  likely explanation: a teammate hit the same public, unauthenticated URL
+  independently (plausible -- nothing was stopping them, and multi-garment
+  durations in the log match normal outfit testing). Investigated entirely
+  via existing logs (`modal app logs catvton-tryon --tail 1000`, filtering
+  both `[TIMING]` lines and the gateway's own `POST / -> ...` lines) --
+  **no new test requests were sent to reach this conclusion**, deliberately,
+  since every request costs real T4 time regardless of who's debugging.
+  Fixed by requiring `X-API-Key` (see "Auth" above) rather than left open.
+
+## Cold-start optimization (2026-08-04)
+
+Started from a report of "2-3 minute" real-world requests, assumed to be
+cold-start-dominated. Instrumented first (`[TIMING]` phase logs, every
+line request-id-tagged) rather than guessing, which changed the whole
+diagnosis:
+
+**Finding: cold start was never the dominant cost.** Baseline measurement
+(single garment, 30 steps): container boot -> model ready ~17s, but
+per-garment inference ~55-60s regardless of cold or warm. A realistic
+2-garment outfit (~110-120s of sequential inference, see "Sequential vs.
+parallelizable" note below) plus ~17-30s cold start lines up with the "2-3
+minutes" report far better than cold start alone does -- so cold-start
+work was reprioritized *behind* the step-count test (see "Inference
+speed" below), which attacks the actual dominant cost.
+
+**What was fixed here anyway** (real, just not the main lever):
+
+1. **Memory snapshots** -- `@modal.enter()` split into `load_cpu`
+   (`snap=True`: env setup + heavy imports -- torch/diffusers/detectron2/
+   densepose/CatVTON's vendored `model/` package -- all CUDA-independent)
+   and `load_gpu` (`snap=False`: constructs `CatVTONPipeline`/
+   `AutoMasker` with `device="cuda"`, unchanged from before). Verified
+   working via two real tests, not assumed:
+   - First post-deploy cold start: creates the snapshot, imports ran
+     normally (~11.65s).
+   - Second cold start (container explicitly stopped via `modal container
+     stop`, forcing a real fresh boot): Modal's own log literally says
+     **"Restoring Function from memory snapshot"**, and `load_cpu`'s
+     phase logs (`load_cpu_start`/`heavy_imports_done`) **never appear at
+     all** for this request -- direct proof the ~7-12s imports phase is
+     being skipped, not just theoretically eligible to be.
+   - **Honest caveat**: end-to-end wall clock for that one restored cold
+     start (101.25s) was not lower than the pre-snapshot baseline
+     (90.07s). One data point each, and per-garment inference variance
+     (55-60s+) plus container-scheduling time before Python even starts
+     (not something a memory snapshot touches) both swamp the ~7-12s
+     saved on imports. The mechanism is proven and real; its effect on
+     total request time is small next to inference, exactly as
+     reprioritized going in. Don't cite the wall-clock numbers above as a
+     net improvement -- cite the "imports skipped" log evidence instead,
+     that part is solid.
+   - **Also discovered via this test**: `_T_CONTAINER_START` (and any
+     `since_container_start`-style duration derived from it) is
+     meaningless on a snapshot-restored container -- that module-level
+     line doesn't re-run on restore, so it's comparing against a frozen
+     timestamp from whenever the snapshot was created. Documented in the
+     code and left in (per-phase `duration=` fields aren't affected,
+     those stay accurate) rather than silently producing wrong-looking
+     numbers.
+2. **`scaledown_window` 120s -> 600s** -- consecutive requests in a
+   testing/demo session now more reliably hit a warm container.
+   `min_containers=1` is available as a commented one-line toggle for a
+   demo hour, default 0 (see the `@app.cls` decorator) -- never committed
+   as 1, since that bills continuously.
+3. **`GET /health`** -- warmup ping on the same class (shares the loaded
+   model), same `X-API-Key` gate as `tryon()`, no inference. Hit it ~5 min
+   before a demo to force the cold-boot cost onto a free call instead of
+   someone's first real try-on. One quirk observed once: the very first
+   request to a URL seconds after `modal deploy` returned a Modal gateway
+   500 ("Server has lost track of input"), not a clean 401 -- retried
+   immediately after and got the expected 401 cleanly. Looked like
+   deploy-propagation timing, not an auth-logic bug (confirmed by the
+   retry); if it recurs, a demo warmup ping a few minutes ahead covers it
+   either way.
+
+## Inference speed: step-count test (2026-08-04)
+
+Per-garment inference (~55-60s, see "Cold-start optimization" below) turned
+out to be the dominant cost, not cold start -- so this was tested first.
+Same person photo + same single garment for all three runs (fixed inputs,
+`TRYON_INFERENCE_STEPS` swapped via the `catvton-tuning` Modal Secret + a
+redeploy between each, no code changes), `GUIDANCE_SCALE`/resolution left
+untouched. Outputs saved to `step_test/` for visual comparison.
+
+| Steps | Inference time | Output | Quality note |
+|-------|----------------|--------|---------------|
+| 30 (baseline) | 59.25s | `step_test/steps_30.png` | Clean. |
+| 20 | 50.43s | `step_test/steps_20.png` | Clean, no visible difference from 30 to the eye. |
+| 15 | 44.55s | `step_test/steps_15.png` | Clean, no visible difference from 30 to the eye. |
+
+**No decision made here** -- these are the raw findings for the project
+owner to review and choose from directly (see the three images).
+
+**Caveat, not buried**: this test used an easy, frontal, arms-at-sides
+pose -- the same class of pose that already worked fine at 30 steps before
+today. It does not stress-test the harder case from the earlier ghosting
+diagnosis (raised arm / self-occlusion), where step count plausibly
+matters more. "15 looks clean here" should not be read as "15 is safe in
+general" -- if a lower step count is adopted, it's worth spot-checking
+against a harder pose too before treating it as final.
+
+## Security
+
+- **`X-API-Key` protects the expensive path, not the boot itself.** The key
+  check runs inside `tryon()`, which only executes after `@modal.enter()`'s
+  `load()` has already run on a cold container -- so an unauthorized/junk
+  request against a cold (scaled-to-zero) container still costs ~20s of
+  container boot + weight loading before it gets rejected. It does *not*
+  reach GPU inference (the 55-60s/garment cost is fully gated), so the
+  actual expensive path is protected -- this is a known, accepted,
+  documented limitation, not an oversight. Closing it fully would mean
+  auth at a gateway in front of Modal (not built -- the residual cost is a
+  few cents of wasted container time at most, not worth the added
+  infrastructure for this project).
+- No rate limiting beyond Modal's own container concurrency/scaling
+  behavior -- a determined bad actor with the key could still run up GPU
+  cost by sending many requests. Out of scope for a class project's
+  private dev deployment; revisit before ever exposing this beyond the
+  team.

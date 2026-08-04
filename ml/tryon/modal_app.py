@@ -16,11 +16,41 @@ import base64
 import io
 import os
 import sys
+import time
+import uuid
 
 import modal
+from fastapi import Header, HTTPException
 from pydantic import BaseModel
 
 app = modal.App("catvton-tryon")
+
+# Set the moment this module starts executing in a container -- as close to
+# "container start" as we can measure from inside the container itself.
+# Everything else in this file times phases relative to this. Module-level,
+# so it's set exactly once per container lifetime (cold start), not per
+# request -- warm requests reuse the same container and this same value.
+#
+# CAVEAT (found via real testing, not theoretical): on a container that
+# restores from a memory snapshot (see load_cpu/load_gpu below), this line
+# does NOT re-run -- the snapshot restore skips straight past module-level
+# code that already executed before the snapshot was taken. So on a
+# restored container, this value is whatever it was when the snapshot was
+# originally created, not this container's real start time -- any
+# "since_container_start"-style duration logged after a restore is
+# meaningless (observed 32s/365s in testing, neither real). The per-phase
+# duration=... fields (computed from two live monotonic() calls within the
+# same method invocation) stay accurate regardless -- trust those, not
+# since_container_start, once snapshots are involved.
+_T_CONTAINER_START = time.monotonic()
+
+
+def _log_phase(phase: str, **durations: float) -> None:
+    """Timestamped, greppable phase log -- `modal app logs` / the Modal
+    dashboard captures stdout, so this is our measurement evidence without
+    needing a separate observability stack."""
+    parts = " ".join(f"{k}={v:.2f}s" for k, v in durations.items())
+    print(f"[TIMING] {phase}  {parts}", flush=True)
 
 WEIGHTS_DIR = "/vol/weights"
 HF_HOME = f"{WEIGHTS_DIR}/hf-cache"
@@ -148,12 +178,47 @@ class TryOnRequest(BaseModel):
     image=image,
     gpu="T4",
     volumes={WEIGHTS_DIR: weights_volume},
-    scaledown_window=120,  # idle seconds before scale-to-zero
+    # 10 min -- was 120s. Consecutive requests during a testing/demo
+    # session now hit a warm container instead of re-paying cold start.
+    scaledown_window=600,
     timeout=600,
+    enable_memory_snapshot=True,  # see load_cpu/load_gpu split below
+    # For a demo hour only -- keeps one container permanently warm (bills
+    # continuously while set). Default 0 (scale-to-zero, normal billing).
+    # To use: uncomment, deploy ~5-10 min before the demo, then redeploy
+    # with it back at 0 (or just min_containers=0) right after.
+    # min_containers=1,
+    # Endpoint is public (no built-in Modal auth on fastapi_endpoint) --
+    # this Secret backs the X-API-Key check at the top of tryon() below.
+    # Added after finding real unattributed traffic in the logs (~11 POST
+    # requests we didn't send) while investigating a cold-start anomaly --
+    # see git history / README for the incident.
+    #
+    # catvton-tuning carries TRYON_INFERENCE_STEPS -- lets us swap the step
+    # count between test runs (`modal secret create catvton-tuning
+    # TRYON_INFERENCE_STEPS=<n> --force` + redeploy) without editing code,
+    # for the step-count quality/latency test (see README "Cold-start
+    # optimization"). Picked up once at container start, same as
+    # os.environ.get's default below -- a warm container won't see a
+    # changed value until it's replaced by a fresh deploy.
+    secrets=[modal.Secret.from_name("catvton-api-key"), modal.Secret.from_name("catvton-tuning")],
 )
 class CatVTONService:
-    @modal.enter()
-    def load(self):
+    @modal.enter(snap=True)
+    def load_cpu(self):
+        """Snapshot-eligible phase -- CUDA-independent only. Class
+        *imports* (module-level code: defs, not instantiation) are safe
+        here; GPU device state is not available during snapshotting, so
+        anything that actually touches CUDA (constructing CatVTONPipeline/
+        AutoMasker with device="cuda") is deliberately NOT here -- see
+        load_gpu below. This split follows Modal's documented pattern
+        (modal.com/docs/guide/memory-snapshots): imports/CPU state get
+        captured once and restored near-instantly on every future cold
+        start; only load_gpu (unsnapshotted) re-runs per cold start.
+        """
+        t_load_start = time.monotonic()
+        _log_phase("load_cpu_start", since_container_start=t_load_start - _T_CONTAINER_START)
+
         import torch as _torch
 
         # Some torch/detectron2 version combos need torch.jit.script
@@ -170,15 +235,41 @@ class CatVTONService:
         from model.pipeline import CatVTONPipeline
         from utils import resize_and_crop, resize_and_padding
 
+        t_imports_done = time.monotonic()
+        _log_phase("heavy_imports_done", duration=t_imports_done - t_load_start)
+
         self.torch = _torch
         self._resize_and_crop = resize_and_crop
         self._resize_and_padding = resize_and_padding
+        # Stash class refs (not instances) for load_gpu to construct from --
+        # only imports are snapshotted, actual construction happens after
+        # restore, every cold start.
+        self._VaeImageProcessor = VaeImageProcessor
+        self._AutoMasker = AutoMasker
+        self._CatVTONPipeline = CatVTONPipeline
+
+    @modal.enter(snap=False)
+    def load_gpu(self):
+        """Runs after snapshot restore (or immediately after load_cpu on a
+        snapshot-miss) -- every cold start, not captured/skipped. This is
+        deliberately NOT folded into the snapshot: CatVTONPipeline/
+        AutoMasker are constructed with device="cuda" directly (not a
+        separate "build on CPU then .to('cuda')" step), and we don't have
+        verified confidence the vendored classes support that split
+        cleanly -- safer to leave this exactly as it worked before rather
+        than guess on a live deployment. Real savings still come from
+        load_cpu's imports being skipped on restore; this phase's own
+        duration is unchanged from before the snapshot split."""
+        t_gpu_start = time.monotonic()
+        VaeImageProcessor = self._VaeImageProcessor
+        AutoMasker = self._AutoMasker
+        CatVTONPipeline = self._CatVTONPipeline
 
         self.pipeline = CatVTONPipeline(
             base_ckpt=BASE_CKPT,
             attn_ckpt=CATVTON_LOCAL_DIR,
             attn_ckpt_version="mix",
-            weight_dtype=_torch.float16,
+            weight_dtype=self.torch.float16,
             device="cuda",
             use_tf32=True,
             # This is a private dev/test deployment, not a public product --
@@ -198,6 +289,22 @@ class CatVTONService:
             vae_scale_factor=8, do_normalize=False, do_binarize=True, do_convert_grayscale=True
         )
 
+        t_ready = time.monotonic()
+        # NOTE: _load_duration_s inherits _T_CONTAINER_START's post-restore
+        # staleness (see that constant's own comment) -- reported by
+        # health() below as best-effort, not guaranteed accurate once a
+        # snapshot restore is involved. gpu_construction_duration_s is not
+        # subject to that -- both its endpoints are live monotonic() calls
+        # within this same load_gpu invocation, every cold start.
+        self._load_duration_s = t_ready - _T_CONTAINER_START
+        self._gpu_construction_duration_s = t_ready - t_gpu_start
+        self._ready_at = t_ready
+        _log_phase(
+            "weights_loaded_model_ready",
+            since_container_start=self._load_duration_s,
+            gpu_construction_duration=self._gpu_construction_duration_s,
+        )
+
     def _run_one(self, person_image, cloth_image, cloth_type: str, seed: int):
         person_image = self._resize_and_crop(person_image, IMAGE_SIZE)
         cloth_image = self._resize_and_padding(cloth_image, IMAGE_SIZE)
@@ -213,11 +320,45 @@ class CatVTONService:
             generator=generator,
         )[0]
 
+    @modal.fastapi_endpoint(method="GET")
+    def health(self, x_api_key: str | None = Header(default=None)) -> dict:
+        """Cheap pre-demo warmup ping. Reaching this method at all means
+        @modal.enter() (both phases) already completed for this container
+        -- there's no separate "is it ready" check needed, the model is
+        always loaded by the time any endpoint on this class can run. Runs
+        no inference, so hitting it ~5 min before a demo forces the
+        cold-boot cost onto this cheap call instead of someone's first
+        real try-on. Same X-API-Key gate as tryon() -- an unauthenticated
+        warmup ping is still a free way to trigger container boot cost for
+        anyone, so this isn't left open just because it skips inference."""
+        expected_key = os.environ.get("TRYON_API_KEY")
+        if not expected_key or x_api_key != expected_key:
+            raise HTTPException(status_code=401, detail="Missing or invalid X-API-Key header")
+
+        return {
+            "ready": True,
+            "gpu_construction_duration_s": round(self._gpu_construction_duration_s, 2),
+        }
+
     @modal.fastapi_endpoint(method="POST")
-    def tryon(self, request: TryOnRequest) -> dict:
+    def tryon(self, request: TryOnRequest, x_api_key: str | None = Header(default=None)) -> dict:
         import requests
-        from fastapi import HTTPException
         from PIL import Image
+
+        # Endpoint has no other auth -- check this before touching the
+        # model or fetching any images, so an unauthorized/junk request
+        # costs ~nothing (rejected before inference, not after).
+        expected_key = os.environ.get("TRYON_API_KEY")
+        if not expected_key or x_api_key != expected_key:
+            raise HTTPException(status_code=401, detail="Missing or invalid X-API-Key header")
+
+        request_id = uuid.uuid4().hex[:8]
+        t_received = time.monotonic()
+        _log_phase(
+            f"request_received id={request_id} garments={len(request.garment_image_urls)}",
+            since_container_start=t_received - _T_CONTAINER_START,
+            since_model_ready=t_received - self._ready_at,
+        )
 
         if not request.garment_image_urls:
             raise HTTPException(status_code=400, detail="garment_image_urls must not be empty")
@@ -225,13 +366,28 @@ class CatVTONService:
         person_bytes = requests.get(request.person_image_url, timeout=30).content
         result_image = Image.open(io.BytesIO(person_bytes)).convert("RGB")
 
+        t_inference_start = time.monotonic()
+        _log_phase(
+            f"inference_start id={request_id} inference_steps={INFERENCE_STEPS}",
+            image_fetch_and_setup_duration=t_inference_start - t_received,
+        )
+
         garment_types = request.garment_types or []
         for i, cloth_url in enumerate(request.garment_image_urls):
             cloth_bytes = requests.get(cloth_url, timeout=30).content
             cloth_image = Image.open(io.BytesIO(cloth_bytes)).convert("RGB")
             garment_type = garment_types[i] if i < len(garment_types) else None
             cloth_type = _cloth_type_for(garment_type, i)
+            t_garment_start = time.monotonic()
             result_image = self._run_one(result_image, cloth_image, cloth_type, seed=42)
+            _log_phase(f"garment_{i}_done id={request_id}", duration=time.monotonic() - t_garment_start)
+
+        t_inference_done = time.monotonic()
+        _log_phase(
+            f"inference_done id={request_id}",
+            inference_duration=t_inference_done - t_inference_start,
+            total_request_duration=t_inference_done - t_received,
+        )
 
         buf = io.BytesIO()
         result_image.save(buf, format="PNG")
@@ -242,4 +398,5 @@ class CatVTONService:
         # backend before this goes live, since it's a variant on the literal
         # "result_image_url" contract (a data: URI still works directly as
         # an <img src> or can be decoded, but isn't an https:// URL).
+        _log_phase(f"response_ready id={request_id}", handler_total_duration=time.monotonic() - t_received)
         return {"result_image_url": f"data:image/png;base64,{encoded}"}
