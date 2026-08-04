@@ -145,13 +145,19 @@ def upload_wardrobe_item(
     current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
 ):
     """
-    Upload a clothing photo. The image is saved and auto-tagged (type, color,
-    formality, season) via ml_stubs.tag_image — see that module for how to
-    swap in the real Gemini/Ollama vision pipeline.
+    Upload a clothing photo. The background is stripped first (ml_stubs.
+    remove_background) so the item is stored and displayed as an isolated
+    product-style cutout instead of the raw phone photo — this is also what
+    later gets fed to ml/tryon as the garment image, and CatVTON expects
+    flat/ghost-mannequin-style garment shots, not busy backgrounds. The
+    cutout is then auto-tagged (type, color, formality, season) via
+    ml_stubs.tag_image — see that module for how to swap in the real
+    Gemini/Ollama vision pipeline.
     """
     image_bytes = image.file.read()
-    image_url = _upload_to_storage(current, image_bytes, image.filename, image.content_type)
-    tags = ml_stubs.tag_image(image_bytes)
+    cutout_bytes = ml_stubs.remove_background(image_bytes)
+    image_url = _upload_to_storage(current, cutout_bytes, "cutout.png", "image/png")
+    tags = ml_stubs.tag_image(cutout_bytes)
 
     payload = {
         "user_id": current.profile["id"],

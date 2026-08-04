@@ -1,11 +1,12 @@
 """
-app/ml_stubs.py — integration seam for the three ML services.
+app/ml_stubs.py — integration seam for the ML services.
 
+    ml/tagging  -> remove_background(image_bytes) -> bytes              [real, see below]
     ml/tagging  -> tag_image(image_bytes) -> dict                       [real, see below]
     ml/chatbot  -> recommend_outfit(occasion, wardrobe) -> dict         [real, see below]
     ml/tryon    -> generate_tryon(person_image_url, garment_image_urls) -> dict  [real, see below]
 
-All three now delegate to the real implementations in /ml/tagging,
+All of these delegate to the real implementations in /ml/tagging,
 /ml/chatbot, and /ml/tryon -- see those folders' READMEs for setup, API
 keys, and measured latency.
 """
@@ -35,6 +36,7 @@ load_dotenv(_REPO_ROOT / "ml" / "tagging" / ".env")
 from chatbot import recommend_outfit as _real_recommend_outfit  # noqa: E402
 from tryon import get_tryon_result as _real_get_tryon_result  # noqa: E402
 from tag_image import tag_image as _real_tag_image  # noqa: E402
+from remove_background import remove_background as _real_remove_background  # noqa: E402
 
 # ml/tagging's own allowed "season" values (spring, summer, fall, winter,
 # all-season) were drafted before being confirmed against the real
@@ -47,6 +49,16 @@ _SEASON_TO_DB_ENUM = {
     "fall": "all-season",
     "unknown": "all-season",
 }
+
+
+def remove_background(image_bytes: bytes) -> bytes:
+    """
+    Delegates to the real ml/tagging implementation (rembg, local, no API
+    key). Returns PNG bytes, garment isolated on a transparent background --
+    see ml/tagging/remove_background.py for the fallback behavior if the
+    cutout itself fails.
+    """
+    return _real_remove_background(image_bytes)
 
 
 def tag_image(image_bytes: bytes) -> dict:
