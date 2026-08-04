@@ -113,14 +113,50 @@ export async function deleteItem(itemId) {
 
 /**
  * @param {string} occasion
+ * @param {{ sessionId?: string }} [opts] sessionId to reuse an open chat session
  * @returns {Promise<{occasion, outfit: {top,bottom,shoes,accessory}, reasoning, recommendation_id}>}
  */
-export async function getRecommendation(occasion) {
+export async function getRecommendation(occasion, { sessionId } = {}) {
   return request('/api/chat/recommend', {
     method: 'POST',
-    body: { occasion },
+    body: { occasion, session_id: sessionId ?? null },
     auth: true,
   })
+}
+
+/**
+ * Start a new AI Stylist chat session.
+ * @returns {Promise<{id, user_id, started_at, ended_at, messages}>}
+ */
+export async function startChatSession() {
+  return request('/api/chat/session', { method: 'POST', auth: true })
+}
+
+/**
+ * Mark a chat session as ended (sets ended_at).
+ * @param {string} sessionId
+ */
+export async function endChatSession(sessionId) {
+  return request(`/api/chat/session/${sessionId}/end`, { method: 'POST', auth: true })
+}
+
+/**
+ * Fetch the authenticated user's chat sessions (most recent first), each with
+ * a message count and a short preview of the conversation.
+ * @param {{ limit?: number, offset?: number }} [opts]
+ * @returns {Promise<{items: Array, total: number, limit: number, offset: number}>}
+ */
+export async function getChatSessions({ limit = 20, offset = 0 } = {}) {
+  return request(`/api/chat/sessions?limit=${limit}&offset=${offset}`, { auth: true })
+}
+
+/**
+ * Fetch all messages in a single chat session, ordered by created_at.
+ * @param {string} sessionId
+ * @returns {Promise<Array<{id, sender, message, created_at}>>}
+ */
+export async function getChatSessionMessages(sessionId) {
+  return request(`/api/chat/sessions/${sessionId}/messages`, { auth: true })
 }
 
 // ── Virtual Try-On ───────────────────────────────────────────────────────────
@@ -172,4 +208,13 @@ export async function getTryOnHistory({ limit = 20, offset = 0 } = {}) {
       })),
     })),
   }
+}
+
+/**
+ * Delete a single try-on request from history.
+ * @param {string} requestId
+ * @returns {Promise<null>} Resolves with null on success (HTTP 204).
+ */
+export async function deleteTryonRequest(requestId) {
+  return request(`/api/tryon/request/${requestId}`, { method: 'DELETE', auth: true })
 }

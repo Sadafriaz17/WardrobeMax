@@ -199,6 +199,13 @@ create table public.tryon_request_items (
     unique (tryon_request_id, wardrobe_item_id)
 );
 
+-- Index the join columns so the try-on history endpoint's batched garment
+-- lookups (tryon_request_items -> wardrobe_items) use index scans instead of
+-- full table scans. Without these, the history view slows down as the tables
+-- grow.
+create index idx_tryon_request_items_request_id on public.tryon_request_items(tryon_request_id);
+create index idx_tryon_request_items_wardrobe_item_id on public.tryon_request_items(wardrobe_item_id);
+
 -- =========================================================
 -- 9. ROW LEVEL SECURITY — this is what actually makes each
 --    user's data private and separate from every other user

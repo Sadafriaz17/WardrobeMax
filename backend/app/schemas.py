@@ -106,6 +106,36 @@ class ChatSessionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ChatMessageItem(BaseModel):
+    """A single chat message in a session's thread (history view)."""
+    id: int
+    sender: str  # Options: 'user', 'assistant'
+    message: str
+    created_at: datetime
+
+
+class ChatSessionSummary(BaseModel):
+    """One chat session in the history list, with a preview.
+
+    `preview` is the last message's text (or the first if the session has a
+    single message) so the frontend can render a short conversation snippet
+    without fetching the full thread.
+    """
+    id: str
+    started_at: datetime
+    ended_at: Optional[datetime] = None
+    message_count: int
+    preview: str
+
+
+class ChatSessionsResponse(BaseModel):
+    """Paginated list of chat sessions, most recent first."""
+    items: List[ChatSessionSummary]
+    total: int
+    limit: int
+    offset: int
+
+
 class TryonRequestCreate(BaseModel):
     person_image_url: str
     wardrobe_item_ids: List[str] = []
