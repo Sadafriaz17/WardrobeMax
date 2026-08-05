@@ -1,252 +1,153 @@
 /**
  * LandingPage.jsx — WardrobeMax marketing landing page
  *
- * Route: "/"
- * No app-shell (no TopBar, no BottomNav from App.jsx).
- * Uses the same design tokens as the app screens (same palette / type / shape).
+ * Route: "/". No app-shell (no TopBar, no BottomNav from App.jsx).
  *
- * Fully dynamic: hero grid + "Today's Pick" + preview strip are fetched live
- * from the backend database via api.js (getWardrobe / checkDb). If the
- * backend is unreachable the page still renders with a graceful offline note.
+ * Rebuilt to match the "Walk-in Closet Landing" design (Claude Design
+ * export) as real React components/CSS classes, not a ported copy of the
+ * prototype's inline-style markup. Marketing-only — no live wardrobe data
+ * (the previous version's live hero grid / "Today's Pick" strip / DB status
+ * pill are intentionally dropped; the new design doesn't call for them).
+ *
+ * The single CTA ("Enter your closet →") routes to /hub if already
+ * authenticated, /signup otherwise.
  */
 
-import { useState, useEffect, useMemo } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
-import {
-  Upload, MessageCircle, Sparkles, Tag, ArrowRight,
-  Smartphone, Database, WifiOff,
-} from 'lucide-react'
-import ItemImage from '../components/ItemImage.jsx'
-import UserMenu from '../components/UserMenu.jsx'
-import HeroBackground3D from '../components/HeroBackground3D.jsx'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
 import { useAuth } from '../context/AuthContext.jsx'
-import { getWardrobe, checkDb } from '../services/api.js'
-
-// Marquee ribbon text — repeats across the green band at the hero's base
-const RIBBON_TEXT = 'Future AR Style Fashion Digital'
 
 const STEPS = [
   {
-    num: '1',
-    Icon: Upload,
-    title: 'Upload',
-    desc: 'Photograph any garment. We auto-tag type, color, formality and season instantly.',
+    num: '01',
+    title: 'Walk in',
+    desc: 'Your wardrobe rendered as a real room. Every rail, mirror and shelf is a doorway into a feature.',
   },
   {
-    num: '2',
-    Icon: MessageCircle,
-    title: 'Ask',
-    desc: 'Tell your AI stylist the occasion — dinner date, board meeting, weekend hike.',
+    num: '02',
+    title: 'Ask the mirror',
+    desc: 'Step up to the mirror and chat with your AI stylist about any occasion, reasoning over your own closet.',
   },
   {
-    num: '3',
-    Icon: Sparkles,
-    title: 'Visualize',
-    desc: 'Composite the full outfit on your own photo before you step out the door.',
+    num: '03',
+    title: 'Try it, keep it',
+    desc: "Preview outfits on yourself, then find them again in Today's Pick and Your Outfits.",
   },
 ]
 
-const FEATURES = [
+// Each doorway has its own one-off icon shape (rect, square, circle,
+// triangle) — matches the source design, set inline per-card below since
+// this geometry isn't reused anywhere else.
+const DOORWAYS = [
   {
-    Icon: Tag,
-    title: 'Smart Auto-Tagging',
-    desc: 'Upload any photo and get instant labels for type, color, formality and season.',
+    title: 'Personal Stylist',
+    desc: 'Chat to an expert at the mirror — occasion-aware outfit picks pulled straight from your closet.',
+    iconStyle: { width: 34, height: 26, border: '2px solid var(--green)', borderRadius: '13px 13px 13px 3px' },
   },
   {
-    Icon: MessageCircle,
-    title: 'Occasion-Aware Chat',
-    desc: 'Ask your AI stylist anything — it reasons over your actual wardrobe.',
+    title: 'Your Wardrobe',
+    desc: "Every uploaded piece, hanging on the rail exactly where you'd reach for it.",
+    iconStyle: { width: 30, height: 30, border: '2px solid var(--green)', borderRadius: 6 },
   },
   {
-    Icon: Sparkles,
-    title: 'Virtual Try-On',
-    desc: 'Composite your chosen outfit onto your own photo with one tap.',
+    title: 'Your Outfits',
+    desc: "Every look you've tried on, kept and ready to revisit — right where the shoe boxes sit.",
+    iconStyle: { width: 30, height: 30, border: '2px solid var(--green)', borderRadius: '50%' },
   },
   {
-    Icon: Smartphone,
-    title: 'Mobile-First Closet',
-    desc: 'Your wardrobe in your pocket, organised and always at hand.',
+    title: "Today's Pick",
+    desc: 'A fresh, AI-curated outfit waiting on the shelf every morning, matched to your day.',
+    iconStyle: {
+      width: 0, height: 0,
+      borderLeft: '15px solid transparent',
+      borderRight: '15px solid transparent',
+      borderBottom: '24px solid var(--green)',
+    },
   },
 ]
+
+// ── Scroll-reveal (plain IntersectionObserver, no library) ──────────────────
+function useReveal() {
+  const ref = useRef(null)
+  const [revealed, setRevealed] = useState(false)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setRevealed(true)
+          observer.unobserve(el)
+        }
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -60px 0px' }
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  return [ref, revealed]
+}
+
+function Reveal({ as: Tag = 'div', className = '', children, ...rest }) {
+  const [ref, revealed] = useReveal()
+  return (
+    <Tag ref={ref} className={`${className}${revealed ? ' revealed' : ''}`} {...rest}>
+      {children}
+    </Tag>
+  )
+}
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-function LandingNav() {
-  const navigate = useNavigate() // eslint-disable-line no-unused-vars
-  const { user } = useAuth()
-
+function LandingNav({ ctaTo }) {
   return (
-    <nav className="lp-nav" aria-label="Site navigation">
-      <div className="lp-nav-inner">
-        {/* Wordmark */}
-        <Link to="/" className="wordmark" style={{ textDecoration: 'none' }}>
-          Wardrobe<em>Max</em>
-        </Link>
-
-        {/* Center links — hidden on mobile */}
-        <ul className="lp-nav-links" role="list">
-          <li><a href="#features">Features</a></li>
-          <li><a href="#how-it-works">How it works</a></li>
-          <li><a href="#try-it">Preview</a></li>
-        </ul>
-
-        {/* Right side CTA or Avatar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          {user ? (
-            <>
-              <Link to="/closet" style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink-2)', textDecoration: 'none' }}>Go to closet</Link>
-              <UserMenu />
-            </>
-          ) : (
-            <Link to="/signup" className="lp-nav-cta" id="nav-get-started">
-              Get started →
-            </Link>
-          )}
-        </div>
-      </div>
+    <nav className="landing-nav" aria-label="Site navigation">
+      <Link to="/" className="wordmark" style={{ textDecoration: 'none' }}>
+        Wardrobe<em>Max</em>
+      </Link>
+      <Link to={ctaTo} className="landing-nav-cta" id="nav-enter-closet">
+        Enter your closet →
+      </Link>
     </nav>
   )
 }
 
-function HeroSection({ items, dbInfo, loading, offline }) {
-  // First 4 items for the 2×2 mini-grid
-  const heroItems = items.slice(0, 4)
+function HeroSection({ ctaTo }) {
+  const bgRef = useRef(null)
 
-  // "Today's Pick": first item per distinct type, max 4
-  const picks = useMemo(() => {
-    const seen = new Set()
-    const result = []
-    for (const item of items) {
-      if (!seen.has(item.type)) {
-        seen.add(item.type)
-        result.push(item)
-        if (result.length === 4) break
-      }
+  useEffect(() => {
+    function onScroll() {
+      if (!bgRef.current) return
+      const y = Math.min(window.scrollY * 0.12, 28)
+      bgRef.current.style.transform = `translateY(${y}px) scale(1.08)`
     }
-    return result
-  }, [items])
-
-  const itemCount = dbInfo?.items_count ?? items.length
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   return (
-    <section className="lp-hero" aria-label="Hero">
-      <HeroBackground3D />
-      <div className="lp-hero-inner">
-        {/* Text column */}
-        <div className="lp-hero-text">
-          <p className="eyebrow">Your AI-powered wardrobe</p>
-
-          <h1 className="lp-hero-h1">
-            Future<br />
-            <em>AR</em> Style<br />
-            Virtuality<br />
-            <em>Fashion</em> Digital
-          </h1>
-
-          <p className="lp-hero-sub">
-            WardrobeMax turns your clothes into a smart, searchable wardrobe.
-            Try on outfits digitally before you step out the door — all in one place.
+    <section className="landing-hero" aria-label="Hero">
+      <img ref={bgRef} src="/closet-bg.jpg" alt="" className="landing-hero-bg" />
+      <div className="landing-hero-overlay" />
+      <div className="landing-hero-inner">
+        <div className="landing-hero-text">
+          <p className="landing-eyebrow">WardrobeMax · Virtual Closet</p>
+          <h1 className="landing-h1">Step into<br />your closet.</h1>
+          <p className="landing-hero-sub">
+            Ask your stylist at the mirror, reach into your own rail, and revisit
+            every look you've tried — all inside one room, not a dashboard.
           </p>
-
-          {/* Live DB status pill */}
-          {offline ? (
-            <span className="lp-live-pill offline" role="status">
-              <WifiOff size={13} strokeWidth={2.25} aria-hidden="true" />
-              Offline — demo data unavailable
-            </span>
-          ) : (
-            <span className="lp-live-pill" role="status" aria-live="polite">
-              <Database size={13} strokeWidth={2.25} aria-hidden="true" />
-              {loading
-                ? 'Connecting to database…'
-                : `Live database · ${itemCount} items`}
-            </span>
-          )}
-
-          <div className="lp-hero-actions">
-            <Link to="/signup" className="lp-btn-primary" id="hero-cta-primary">
-              <span className="icon-dot" aria-hidden="true">
-                <ArrowRight size={14} strokeWidth={2.5} />
-              </span>
-              Build your wardrobe
+          <div className="landing-hero-actions">
+            <Link to={ctaTo} className="btn-primary" id="hero-cta-primary" style={{ width: 'auto', padding: '16px 28px', borderRadius: 16 }}>
+              Enter your closet <ArrowRight size={16} />
             </Link>
-            <a href="#how-it-works" className="lp-btn-secondary" id="hero-cta-secondary">
+            <a href="#how-it-works" className="btn-secondary" id="hero-cta-secondary">
               See how it works
             </a>
           </div>
-        </div>
-
-        {/* Visual column — live wardrobe card */}
-        <div className="lp-hero-visual" aria-hidden="true">
-          <div className="lp-hero-card">
-            <div className="lp-hero-card-header">
-              <span className="lp-hero-card-title"><span className="green-dot" />My Wardrobe</span>
-              <span className="eyebrow">
-                {loading ? '…' : `${itemCount} items`}
-              </span>
-            </div>
-
-            {/* 2×2 item grid — live data (monogram fallback when image 404s) */}
-            <div className="lp-hero-grid">
-              {loading
-                ? Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i}>
-                      <div className="lp-hero-tile skeleton" />
-                      <p className="lp-hero-tile-label">&nbsp;</p>
-                    </div>
-                  ))
-                : heroItems.length
-                  ? heroItems.map((item) => (
-                      <div key={item.id}>
-                        <div className="lp-hero-tile">
-                          <ItemImage
-                            src={item.image_url}
-                            alt={`${item.color} ${item.type}`}
-                            monogram={item.type.slice(0, 2).toUpperCase()}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
-                        </div>
-                        <p className="lp-hero-tile-label">{item.type}</p>
-                      </div>
-                    ))
-                  : Array.from({ length: 4 }).map((_, i) => (
-                      <div key={i}>
-                        <div className="lp-hero-tile skeleton" />
-                        <p className="lp-hero-tile-label">&nbsp;</p>
-                      </div>
-                    ))}
-            </div>
-
-            {/* Today's pick mini-strip — live data */}
-            <div style={{ marginTop: 16 }}>
-              <p className="eyebrow" style={{ marginBottom: 8 }}>Today's pick</p>
-              <div className="lp-picks-row">
-                {(loading ? [] : picks).map((item) => (
-                  <div key={item.id} className="lp-pick-thumb">
-                    <ItemImage
-                      src={item.image_url}
-                      alt={item.type}
-                      monogram={item.type.slice(0, 2).toUpperCase()}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Marquee ribbon — Dressx-style green band */}
-      <div className="lp-ribbon-wrap" aria-hidden="true">
-        <div className="lp-ribbon">
-          {Array.from({ length: 2 }).map((_, half) => (
-            <div key={half} style={{ display: 'flex' }}>
-              {Array.from({ length: 4 }).map((_, i) => (
-                <span key={i}>{RIBBON_TEXT}</span>
-              ))}
-            </div>
-          ))}
         </div>
       </div>
     </section>
@@ -255,27 +156,18 @@ function HeroSection({ items, dbInfo, loading, offline }) {
 
 function HowItWorksSection() {
   return (
-    <section
-      id="how-it-works"
-      className="lp-how lp-section"
-      aria-label="How it works"
-    >
-      <div className="lp-container">
-        <p className="eyebrow lp-section-label">Simple by design</p>
-        <h2 className="lp-section-title">
-          Three steps to your<br /><em>perfect outfit</em>
-        </h2>
+    <section id="how-it-works" className="landing-section" aria-label="How it works">
+      <div className="landing-container">
+        <p className="landing-section-label">Simple by design</p>
+        <Reveal as="h2" className="landing-section-title">A room, not a menu.</Reveal>
 
-        <div className="lp-steps" role="list">
-          {STEPS.map(({ num, Icon, title, desc }) => (
-            <article key={num} className="lp-step-card" role="listitem">
-              <span className="lp-step-num" aria-hidden="true">{num}</span>
-              <div className="lp-step-icon" aria-hidden="true">
-                <Icon size={22} strokeWidth={1.75} />
-              </div>
-              <h3 className="lp-step-title">{title}</h3>
-              <p className="lp-step-desc">{desc}</p>
-            </article>
+        <div className="landing-steps" role="list">
+          {STEPS.map(({ num, title, desc }) => (
+            <Reveal as="article" key={num} className="landing-step" role="listitem">
+              <span className="landing-step-num" aria-hidden="true">{num}</span>
+              <h3 className="landing-step-title">{title}</h3>
+              <p className="landing-step-desc">{desc}</p>
+            </Reveal>
           ))}
         </div>
       </div>
@@ -283,28 +175,20 @@ function HowItWorksSection() {
   )
 }
 
-function FeaturesSection() {
+function DoorwaysSection() {
   return (
-    <section
-      id="features"
-      className="lp-features lp-section"
-      aria-label="Features"
-    >
-      <div className="lp-container">
-        <p className="eyebrow lp-section-label">What's inside</p>
-        <h2 className="lp-section-title">
-          Everything your<br /><em>wardrobe needs</em>
-        </h2>
+    <section id="features" className="landing-section" aria-label="Features" style={{ paddingTop: 20 }}>
+      <div className="landing-container">
+        <p className="landing-section-label">Four doorways</p>
+        <Reveal as="h2" className="landing-section-title">Everything your closet needs.</Reveal>
 
-        <div className="lp-feature-grid" role="list">
-          {FEATURES.map(({ Icon, title, desc }) => (
-            <article key={title} className="lp-feature-card" role="listitem">
-              <div className="lp-feature-icon" aria-hidden="true">
-                <Icon size={20} strokeWidth={1.75} />
-              </div>
-              <h3 className="lp-feature-title">{title}</h3>
-              <p className="lp-feature-desc">{desc}</p>
-            </article>
+        <div className="landing-doorway-grid" role="list">
+          {DOORWAYS.map(({ title, desc, iconStyle }) => (
+            <Reveal as="div" key={title} className="landing-doorway-card" role="listitem">
+              <span className="landing-doorway-icon" style={iconStyle} aria-hidden="true" />
+              <h3 className="landing-doorway-title">{title}</h3>
+              <p className="landing-doorway-desc">{desc}</p>
+            </Reveal>
           ))}
         </div>
       </div>
@@ -312,119 +196,23 @@ function FeaturesSection() {
   )
 }
 
-function PreviewSection({ items, loading, offline }) {
-  // "Today's Pick": first item per distinct type, max 4
-  const picks = useMemo(() => {
-    const seen = new Set()
-    const result = []
-    for (const item of items) {
-      if (!seen.has(item.type)) {
-        seen.add(item.type)
-        result.push(item)
-        if (result.length === 4) break
-      }
-    }
-    return result
-  }, [items])
-
+function ClosingCta({ ctaTo }) {
   return (
-    <section
-      id="try-it"
-      className="lp-preview lp-section"
-      aria-label="Product preview"
-    >
-      <div className="lp-container">
-        <p className="eyebrow lp-section-label">See it in action</p>
-        <h2 className="lp-section-title">
-          Today's Pick —<br /><em>live preview</em>
-        </h2>
-
-        <div className="lp-preview-frame" aria-label="Wardrobe preview">
-          <div className="lp-preview-header">
-            <span className="lp-preview-title">Today's Pick</span>
-            <span className="eyebrow">Curated for you</span>
-          </div>
-
-          <div className="lp-preview-strip" role="list">
-            {loading
-              ? Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="lp-preview-item" role="listitem">
-                    <div className="lp-preview-tile skeleton" />
-                    <span className="lp-preview-label">&nbsp;</span>
-                  </div>
-                ))
-              : picks.map((item) => (
-                  <div key={item.id} className="lp-preview-item" role="listitem">
-                    <div className="lp-preview-tile">
-                      <ItemImage
-                        src={item.image_url}
-                        alt={`${item.color} ${item.type}`}
-                        monogram={item.type.slice(0, 2).toUpperCase()}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
-                    </div>
-                    <span className="lp-preview-label">{item.type}</span>
-                  </div>
-                ))}
-          </div>
-
-          <p className="lp-preview-caption">
-            {offline
-              ? 'Could not reach the database — start the backend to see live items.'
-              : items.length
-                ? `Live from your wardrobe · ${items.length} items in the closet.`
-                : 'Updated from your database the moment you add items.'}
-          </p>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function CtaBand() {
-  return (
-    <section className="lp-cta-band" aria-label="Get started">
-      <div className="lp-container">
-        <h2>
-          Your wardrobe,<br /><em>reimagined.</em>
-        </h2>
-        <p>Start building your AI wardrobe in under 2 minutes.</p>
-        <Link to="/signup" className="lp-btn-primary" id="cta-band-btn">
-          Get started — it's free <ArrowRight size={16} />
-        </Link>
-      </div>
-    </section>
+    <Reveal as="section" className="landing-cta-band" aria-label="Get started">
+      <h2>Your closet is ready.</h2>
+      <p>No dashboards. Just walk in.</p>
+      <Link to={ctaTo} className="btn-primary" id="cta-band-btn">
+        Enter your closet <ArrowRight size={16} />
+      </Link>
+    </Reveal>
   )
 }
 
 function Footer() {
   return (
-    <footer className="lp-footer" aria-label="Site footer">
-      <div className="lp-footer-inner">
-        {/* Left — brand */}
-        <div>
-          <p className="lp-footer-wordmark">
-            Wardrobe<em>Max</em>
-          </p>
-          <p className="lp-footer-tagline">
-            Your AI-powered virtual wardrobe,<br />
-            personal stylist, and try-on room.
-          </p>
-        </div>
-
-        {/* Right — links */}
-        <div>
-          <ul className="lp-footer-links" role="list">
-            <li><a href="#features">Features</a></li>
-            <li><a href="#how-it-works">How it works</a></li>
-            <li><a href="#try-it">Preview</a></li>
-            <li><Link to="/closet" style={{ color: 'inherit', textDecoration: 'none' }}>Closet</Link></li>
-            <li><Link to="/stylist" style={{ color: 'inherit', textDecoration: 'none' }}>Stylist</Link></li>
-            <li><Link to="/try-on" style={{ color: 'inherit', textDecoration: 'none' }}>Try-On</Link></li>
-          </ul>
-          <p className="lp-footer-copy">© 2025 WardrobeMax. Demo project.</p>
-        </div>
-      </div>
+    <footer className="landing-footer" aria-label="Site footer">
+      <span className="wordmark">Wardrobe<em>Max</em></span>
+      <p className="landing-footer-copy">© 2026 WardrobeMax. Demo project.</p>
     </footer>
   )
 }
@@ -432,50 +220,15 @@ function Footer() {
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function LandingPage() {
   const { user } = useAuth()
-
-  const [items, setItems] = useState([])
-  const [dbInfo, setDbInfo] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [offline, setOffline] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-
-    setLoading(true)
-    setOffline(false)
-
-    // getWardrobe/checkDb derive the caller from the Supabase session --
-    // logged-out visitors simply get a 401 here, which Promise.allSettled
-    // turns into the "offline"/demo-preview fallback below rather than a
-    // crash. Re-runs when `user` changes so logging in while already on
-    // this page swaps the demo preview for real data.
-    Promise.allSettled([
-      getWardrobe(),
-      checkDb(),
-    ]).then(([wardrobeRes, dbRes]) => {
-      if (cancelled) return
-      if (wardrobeRes.status === 'fulfilled') {
-        setItems(wardrobeRes.value)
-      } else {
-        setOffline(true)
-      }
-      if (dbRes.status === 'fulfilled') {
-        setDbInfo(dbRes.value)
-      }
-      setLoading(false)
-    })
-
-    return () => { cancelled = true }
-  }, [user])
+  const ctaTo = user ? '/hub' : '/signup'
 
   return (
     <>
-      <LandingNav />
-      <HeroSection items={items} dbInfo={dbInfo} loading={loading} offline={offline} />
+      <LandingNav ctaTo={ctaTo} />
+      <HeroSection ctaTo={ctaTo} />
       <HowItWorksSection />
-      <FeaturesSection />
-      <PreviewSection items={items} loading={loading} offline={offline} />
-      <CtaBand />
+      <DoorwaysSection />
+      <ClosingCta ctaTo={ctaTo} />
       <Footer />
     </>
   )

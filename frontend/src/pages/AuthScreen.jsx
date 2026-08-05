@@ -33,8 +33,8 @@ export default function AuthScreen({ mode = 'login' }) {
       } else {
         await auth.signup(name, email, password, stylePreference)
       }
-      // On success, go to closet
-      navigate('/closet', { replace: true })
+      // On success, go to the Hub (the post-login home)
+      navigate('/hub', { replace: true })
     } catch (err) {
       setError(err.message || 'Authentication failed')
     } finally {
@@ -44,6 +44,9 @@ export default function AuthScreen({ mode = 'login' }) {
 
   return (
     <div className="auth-container">
+      <img src="/closet-bg.jpg" alt="" className="auth-bg" />
+      <div className="auth-bg-overlay" />
+
       {/* Top Navigation */}
       <nav className="auth-nav">
         <Link to="/" className="wordmark">

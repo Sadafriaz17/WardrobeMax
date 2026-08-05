@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Routes, Route, NavLink, Link, useNavigate, Navigate } from 'react-router-dom'
 import { Shirt, MessageCircle, Sparkles, History } from 'lucide-react'
 import LandingPage   from './pages/LandingPage.jsx'
+import ClosetHub     from './pages/ClosetHub.jsx'
 import AuthScreen    from './pages/AuthScreen.jsx'
 import WardrobeGrid  from './components/WardrobeGrid.jsx'
 import UploadButton  from './components/UploadButton.jsx'
@@ -136,6 +137,17 @@ export default function App() {
       {/* Auth screens — no app shell */}
       <Route path="/login" element={<AuthScreen mode="login" />} />
       <Route path="/signup" element={<AuthScreen mode="signup" />} />
+
+      {/* Virtual Closet Hub — the post-login home. No app shell: it has its
+          own full-viewport nav (room icon rail / bottom pill). */}
+      <Route
+        path="/hub"
+        element={
+          <ProtectedRoute>
+            <ClosetHub />
+          </ProtectedRoute>
+        }
+      />
 
       {/* App screens — all share TopBar + BottomNav, all require auth */}
       <Route
