@@ -113,36 +113,36 @@ export async function deleteItem(itemId) {
 
 /**
  * @param {string} occasion
- * @param {string} [sessionId] Attach this recommendation to an existing chat session.
+ * @param {{ sessionId?: string }} [opts] sessionId to reuse an open chat session
  * @returns {Promise<{occasion, outfit: {top,bottom,shoes,accessory}, reasoning, recommendation_id}>}
  */
-export async function getRecommendation(occasion, sessionId) {
+export async function getRecommendation(occasion, { sessionId } = {}) {
   return request('/api/chat/recommend', {
     method: 'POST',
-    body: { occasion, session_id: sessionId },
-    auth: true,
-  })
-}
-
-// ── Chat history ─────────────────────────────────────────────────────────────
-
-/** Start a new stylist chat session. @returns {Promise<{id, user_id, started_at, ended_at, messages}>} */
-export async function createChatSession() {
-  return request('/api/chat/session', { method: 'POST', auth: true })
-}
-
-/** Log one message (user or assistant) into an existing chat session. */
-export async function postChatMessage(sessionId, sender, message) {
-  return request(`/api/chat/message?session_id=${encodeURIComponent(sessionId)}`, {
-    method: 'POST',
-    body: { sender, message },
+    body: { occasion, session_id: sessionId ?? null },
     auth: true,
   })
 }
 
 /**
- * Fetch chat history (most recent session first), each with a preview
- * (first user message) and message count -- not the full transcript.
+ * Start a new AI Stylist chat session.
+ * @returns {Promise<{id, user_id, started_at, ended_at, messages}>}
+ */
+export async function startChatSession() {
+  return request('/api/chat/session', { method: 'POST', auth: true })
+}
+
+/**
+ * Mark a chat session as ended (sets ended_at).
+ * @param {string} sessionId
+ */
+export async function endChatSession(sessionId) {
+  return request(`/api/chat/session/${sessionId}/end`, { method: 'POST', auth: true })
+}
+
+/**
+ * Fetch the authenticated user's chat sessions (most recent first), each with
+ * a message count and a short preview of the conversation.
  * @param {{ limit?: number, offset?: number }} [opts]
  * @returns {Promise<{items: Array, total: number, limit: number, offset: number}>}
  */
@@ -150,12 +150,30 @@ export async function getChatSessions({ limit = 20, offset = 0 } = {}) {
   return request(`/api/chat/sessions?limit=${limit}&offset=${offset}`, { auth: true })
 }
 
-/** Fetch one chat session's full message list, oldest first. */
-export async function getChatSession(sessionId) {
-  return request(`/api/chat/session/${sessionId}`, { auth: true })
+/**
+ * Fetch all messages in a single chat session, ordered by created_at.
+ * Assistant messages may include an `outfit` array (garment image thumbnails)
+ * if a stylist_recommendation was generated for that message.
+ * @param {string} sessionId
+ * @returns {Promise<Array<{id, sender, message, created_at, outfit?: Array}>>}
+ */
+export async function getChatSessionMessages(sessionId) {
+  const msgs = await request(`/api/chat/sessions/${sessionId}/messages`, { auth: true })
+  // Resolve any relative image URLs in the outfit items.
+  return msgs.map((msg) => ({
+    ...msg,
+    outfit: (msg.outfit || []).map((g) => ({
+      ...g,
+      image_url: resolveImageUrl(g.image_url),
+    })),
+  }))
 }
 
-/** Permanently delete a chat session and its messages. */
+/**
+ * Delete a chat session and all its messages/recommendations (CASCADE).
+ * @param {string} sessionId
+ * @returns {Promise<null>} Resolves with null on success (HTTP 204).
+ */
 export async function deleteChatSession(sessionId) {
   return request(`/api/chat/session/${sessionId}`, { method: 'DELETE', auth: true })
 }
@@ -209,4 +227,13 @@ export async function getTryOnHistory({ limit = 20, offset = 0 } = {}) {
       })),
     })),
   }
+}
+
+/**
+ * Delete a single try-on request from history.
+ * @param {string} requestId
+ * @returns {Promise<null>} Resolves with null on success (HTTP 204).
+ */
+export async function deleteTryonRequest(requestId) {
+  return request(`/api/tryon/request/${requestId}`, { method: 'DELETE', auth: true })
 }

@@ -6,25 +6,27 @@
  * Flow:
  *   1. Mount → load wardrobe items (getWardrobe) for ID resolution
  *   2. Empty state: intro card + example occasion pills
- *   3. User types / taps example → push user message → getRecommendation(occasion, sessionId)
+ *   3. User types / taps example → push user message → getRecommendation(occasion, userId)
  *   4. Bot reply: reasoning text + outfit thumbnail row (resolved from wardrobe)
  *   5. "✨ Visualize on me" → navigate('/try-on', { state: { garmentItemIds, garmentUrls } })
  *
- * Chat history: the first message of a fresh conversation lazily creates a
- * chat session (POST /api/chat/session); every message after that is logged
- * (POST /api/chat/message) so it can be reloaded later. The History panel
- * (slide-in, same visual pattern as TryOnHistory's side panel) lists past
- * sessions via GET /api/chat/sessions, loads one's full transcript via
- * GET /api/chat/session/{id} on click, and deletes via DELETE .../session/{id}.
+ * Chat history:
+ *   • A "History" button opens a panel listing past chat sessions
+ *     (getChatSessions). Clicking a session loads its full message thread
+ *     (getChatSessionMessages) into the conversation and reuses that session
+ *     for any further messages. A "New chat" button starts a fresh session.
+ *   • Each conversation is persisted to chat_sessions/chat_messages via the
+ *     backend (startChatSession on mount, logging inside /api/chat/recommend,
+ *     endChatSession on unmount).
  */
 
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MessageCircle, Send, Sparkles, History, X, Plus, Trash2 } from 'lucide-react'
+import { MessageCircle, Send, Sparkles, History, Plus, X } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import {
-  getWardrobe, getRecommendation,
-  createChatSession, postChatMessage, getChatSessions, getChatSession, deleteChatSession,
+  getWardrobe, getRecommendation, startChatSession, endChatSession,
+  getChatSessions, getChatSessionMessages,
 } from '../services/api.js'
 import { useAuth } from '../context/AuthContext.jsx'
 
@@ -109,112 +111,14 @@ function BotMessage({ reply, wardrobeItems, onVisualize }) {
   )
 }
 
-// ── Format helper ─────────────────────────────────────────────────────────────
-function formatDate(value) {
-  if (!value) return ''
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return value
-  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-}
-
-// ── History panel — past chat sessions ────────────────────────────────────────
-function ChatHistoryPanel({ open, onClose, items, loading, error, onSelect, onDelete, onNewChat }) {
-  const panelRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return
-    function handleKeyDown(e) {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, onClose])
-
-  function handleScrimClick(e) {
-    if (panelRef.current && !panelRef.current.contains(e.target)) onClose()
-  }
-
+// ── Bot message from history — text only (no outfit strip) ───────────────────
+function BotTextMessage({ text }) {
   return (
-    <div
-      className={`chat-history-panel-wrap${open ? ' open' : ''}`}
-      onMouseDown={handleScrimClick}
-      aria-hidden={!open}
-    >
-      <aside
-        ref={panelRef}
-        className="chat-history-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Chat history"
-        aria-hidden={!open}
-      >
-        <header className="tryon-history-panel-header">
-          <div>
-            <p className="eyebrow">Past conversations</p>
-            <h3 className="section-title">Chat History</h3>
-          </div>
-          <button
-            type="button"
-            className="modal-close"
-            onClick={onClose}
-            aria-label="Close chat history panel"
-            tabIndex={open ? 0 : -1}
-          >
-            <X size={16} strokeWidth={2} />
-          </button>
-        </header>
-
-        <button
-          type="button"
-          className="chip"
-          id="chat-history-new-chat"
-          onClick={onNewChat}
-          style={{ marginBottom: 'var(--sp-md)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <Plus size={14} strokeWidth={2.25} aria-hidden="true" />
-          New chat
-        </button>
-
-        {error && (
-          <p style={{ fontSize: 13, color: 'var(--ink)', background: 'var(--blush)', padding: '8px 12px', borderRadius: 8, marginBottom: 'var(--sp-sm)' }}>
-            {error}
-          </p>
-        )}
-
-        {loading ? (
-          <div className="chat-history-list">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="skeleton" style={{ height: 58, borderRadius: 'var(--r-card)' }} />
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <p className="tryon-history-garments-empty">No past conversations yet — ask your stylist something!</p>
-        ) : (
-          <div className="chat-history-list" role="list" aria-label="Past chat sessions">
-            {items.map((s) => (
-              <div key={s.id} className="chat-history-item" role="listitem">
-                <button
-                  type="button"
-                  className="chat-history-item-btn"
-                  onClick={() => onSelect(s.id)}
-                  aria-label={`Open chat from ${formatDate(s.started_at)}`}
-                >
-                  <span className="chat-history-item-preview">{s.preview || 'New conversation'}</span>
-                  <span className="text-xs">{formatDate(s.started_at)} · {s.message_count} {s.message_count === 1 ? 'message' : 'messages'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="chat-history-item-delete"
-                  onClick={() => onDelete(s.id)}
-                  aria-label={`Delete chat from ${formatDate(s.started_at)}`}
-                >
-                  <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </aside>
+    <div className="bubble-wrapper">
+      <div className="bot-avatar" aria-hidden="true">W</div>
+      <div className="bubble bubble-bot">
+        <p className="bot-reasoning">{text}</p>
+      </div>
     </div>
   )
 }
@@ -250,6 +154,18 @@ function IntroState({ onOccasion }) {
   )
 }
 
+// ── Format helper ─────────────────────────────────────────────────────────────
+function formatDate(value) {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return value
+  return d.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 export default function ChatScreen() {
   const navigate = useNavigate()
@@ -263,8 +179,9 @@ export default function ChatScreen() {
   const [loading, setLoading] = useState(false)
   const [sessionId, setSessionId] = useState(null)
 
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const [historyItems, setHistoryItems] = useState([])
+  // Chat history panel state
+  const [showHistory, setShowHistory] = useState(false)
+  const [historySessions, setHistorySessions] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState(null)
 
@@ -274,73 +191,29 @@ export default function ChatScreen() {
     getWardrobe().then(setWardrobeItems).catch(console.error)
   }, [user])
 
+  // Open a chat session on mount so the conversation is persisted to history.
+  // The session id is reused for every message in this conversation, and the
+  // session is marked ended when the user leaves the screen.
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    startChatSession()
+      .then((sess) => { if (!cancelled) setSessionId(sess.id) })
+      .catch((err) => console.error('startChatSession failed:', err))
+    return () => { cancelled = true }
+  }, [user])
+
+  // Mark the session ended when the user navigates away.
+  useEffect(() => {
+    return () => {
+      if (sessionId) endChatSession(sessionId).catch(() => {})
+    }
+  }, [sessionId])
+
   // Scroll to newest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
-
-  async function openHistory() {
-    setHistoryOpen(true)
-    setHistoryLoading(true)
-    setHistoryError(null)
-    try {
-      const res = await getChatSessions({ limit: 30 })
-      setHistoryItems(res.items)
-    } catch (err) {
-      console.error('getChatSessions failed:', err)
-      setHistoryError(err.message || 'Could not load chat history.')
-    } finally {
-      setHistoryLoading(false)
-    }
-  }
-
-  function closeHistory() {
-    setHistoryOpen(false)
-  }
-
-  function startNewChat() {
-    setSessionId(null)
-    setMessages([])
-    setHistoryOpen(false)
-  }
-
-  /** Rebuild an assistant message's `reply` shape from its logged JSON text
-   *  (falls back to a plain-text reasoning bubble if it isn't parseable JSON). */
-  function parseAssistantMessage(raw) {
-    try {
-      const parsed = JSON.parse(raw)
-      if (parsed && typeof parsed === 'object' && parsed.outfit) return parsed
-    } catch {
-      /* not JSON -- fall through to plain-text fallback */
-    }
-    return { occasion: '', outfit: {}, reasoning: raw }
-  }
-
-  async function selectSession(id) {
-    try {
-      const full = await getChatSession(id)
-      const rebuilt = full.messages.map((m) => (
-        m.sender === 'user'
-          ? { id: m.id, role: 'user', text: m.message }
-          : { id: m.id, role: 'bot', reply: parseAssistantMessage(m.message) }
-      ))
-      setMessages(rebuilt)
-      setSessionId(full.id)
-      setHistoryOpen(false)
-    } catch (err) {
-      console.error('getChatSession failed:', err)
-    }
-  }
-
-  async function removeSession(id) {
-    try {
-      await deleteChatSession(id)
-      setHistoryItems((prev) => prev.filter((s) => s.id !== id))
-      if (id === sessionId) startNewChat()
-    } catch (err) {
-      console.error('deleteChatSession failed:', err)
-    }
-  }
 
   function handleVisualize(outfitItems) {
     navigate('/try-on', {
@@ -349,6 +222,62 @@ export default function ChatScreen() {
         garmentUrls: outfitItems.map((i) => i.image_url),
       },
     })
+  }
+
+  // Load the list of past chat sessions into the history panel
+  async function openHistory() {
+    setShowHistory(true)
+    if (historySessions.length > 0 || historyLoading) return
+    setHistoryLoading(true)
+    setHistoryError(null)
+    try {
+      const res = await getChatSessions({ limit: 50, offset: 0 })
+      setHistorySessions(res.items)
+    } catch (err) {
+      console.error('getChatSessions failed:', err)
+      setHistoryError(err.message || 'Could not load chat history.')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  // Load a past session's messages into the conversation and reuse its session
+  async function loadSession(sessId) {
+    setShowHistory(false)
+    setLoading(true)
+    try {
+      const msgs = await getChatSessionMessages(sessId)
+      // Convert stored messages to the local render format. Bot messages from
+      // history are text-only (the reasoning), so they render without the
+      // outfit strip.
+      const converted = msgs.map((m, idx) =>
+        m.sender === 'user'
+          ? { id: m.id, role: 'user', text: m.message }
+          : { id: m.id, role: 'bot', text: m.message }
+      )
+      setMessages(converted)
+      setSessionId(sessId)
+    } catch (err) {
+      console.error('getChatSessionMessages failed:', err)
+      setMessages([])
+      setSessionId(null)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Start a brand-new conversation (fresh session, clear the view)
+  async function startNewChat() {
+    if (sessionId) endChatSession(sessionId).catch(() => {})
+    setShowHistory(false)
+    setMessages([])
+    setSessionId(null)
+    try {
+      const sess = await startChatSession()
+      setSessionId(sess.id)
+    } catch (err) {
+      console.error('startChatSession failed:', err)
+    }
   }
 
   async function sendMessage(text) {
@@ -361,29 +290,10 @@ export default function ChatScreen() {
     setInput('')
     setLoading(true)
 
-    // Lazily start a session on the first message of a fresh conversation --
-    // best-effort: a failure here shouldn't block getting a recommendation.
-    let sid = sessionId
-    if (!sid) {
-      try {
-        const session = await createChatSession()
-        sid = session.id
-        setSessionId(sid)
-      } catch (err) {
-        console.error('createChatSession failed:', err)
-      }
-    }
-    if (sid) {
-      postChatMessage(sid, 'user', trimmed).catch((err) => console.error('postChatMessage (user) failed:', err))
-    }
-
     try {
-      const reply = await getRecommendation(trimmed, sid ?? undefined)
+      const reply = await getRecommendation(trimmed, { sessionId })
       const botMsg = { id: Date.now() + 1, role: 'bot', reply }
       setMessages((prev) => [...prev, botMsg])
-      if (sid) {
-        postChatMessage(sid, 'assistant', JSON.stringify(reply)).catch((err) => console.error('postChatMessage (assistant) failed:', err))
-      }
     } catch (err) {
       console.error('getRecommendation failed:', err)
       const errMsg = {
@@ -410,32 +320,27 @@ export default function ChatScreen() {
 
   return (
     <div className="chat-screen" id="stylist-screen">
-      {/* ── Header — history + new chat ──────────────────────────────── */}
-      <div className="chat-screen-header">
-        {hasMessages && (
-          <button
-            type="button"
-            className="chip"
-            id="chat-new-btn"
-            onClick={startNewChat}
-            aria-label="Start a new chat"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Plus size={14} strokeWidth={2.25} aria-hidden="true" />
-            New chat
-          </button>
-        )}
+      {/* ── Chat header — history + new chat ───────────────────────────── */}
+      <div className="chat-header">
         <button
           type="button"
-          className="chip"
+          className="chat-header-btn"
           id="chat-history-btn"
           onClick={openHistory}
           aria-label="View chat history"
-          aria-haspopup="dialog"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}
         >
-          <History size={14} strokeWidth={2.25} aria-hidden="true" />
+          <History size={16} strokeWidth={2} aria-hidden="true" />
           History
+        </button>
+        <button
+          type="button"
+          className="chat-header-btn"
+          id="chat-new-btn"
+          onClick={startNewChat}
+          aria-label="Start a new chat"
+        >
+          <Plus size={16} strokeWidth={2} aria-hidden="true" />
+          New chat
         </button>
       </div>
 
@@ -455,19 +360,77 @@ export default function ChatScreen() {
             <div key={msg.id} className="bubble-wrapper user">
               <div className="bubble bubble-user">{msg.text}</div>
             </div>
-          ) : (
+          ) : msg.reply ? (
             <BotMessage
               key={msg.id}
               reply={msg.reply}
               wardrobeItems={wardrobeItems}
               onVisualize={handleVisualize}
             />
+          ) : (
+            <BotTextMessage key={msg.id} text={msg.text} />
           )
         )}
 
         {loading && <TypingIndicator />}
         <div ref={messagesEndRef} />
       </div>
+
+      {/* ── History panel overlay ─────────────────────────────────────── */}
+      {showHistory && (
+        <div className="chat-history-overlay" role="dialog" aria-modal="true" aria-label="Chat history">
+          <div className="chat-history-overlay-header">
+            <h3 className="section-title" style={{ fontSize: 18 }}>Chat History</h3>
+            <button
+              type="button"
+              className="modal-close"
+              onClick={() => setShowHistory(false)}
+              aria-label="Close chat history"
+            >
+              <X size={16} strokeWidth={2} />
+            </button>
+          </div>
+
+          {historyError && (
+            <div style={{ margin: 'var(--sp-sm) 0', color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+              {historyError}
+            </div>
+          )}
+
+          {historyLoading ? (
+            <div style={{ padding: 'var(--sp-lg)', textAlign: 'center' }}>
+              <span className="spinner spinner-camel" aria-label="Loading history" />
+            </div>
+          ) : historySessions.length === 0 ? (
+            <div className="chat-history-overlay-empty">
+              <MessageCircle size={28} strokeWidth={1.2} color="var(--ink-3)" aria-hidden="true" />
+              <p>No chat history yet. Ask the stylist for an outfit recommendation and it'll show up here.</p>
+            </div>
+          ) : (
+            <div className="chat-history-overlay-list">
+              {historySessions.map((session) => (
+                <button
+                  key={session.id}
+                  type="button"
+                  className="chat-history-overlay-item"
+                  onClick={() => loadSession(session.id)}
+                  aria-label={`Open conversation from ${formatDate(session.started_at) || 'unknown date'}`}
+                >
+                  <span className="chat-history-overlay-item-date">
+                    {formatDate(session.started_at) || 'No date'}
+                  </span>
+                  <span className="chat-history-overlay-item-preview">
+                    {session.preview || 'No messages yet'}
+                  </span>
+                  <span className="chat-history-overlay-item-count">
+                    {session.message_count} {session.message_count === 1 ? 'message' : 'messages'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── Input bar ─────────────────────────────────────────────────── */}
       <form
@@ -504,18 +467,6 @@ export default function ChatScreen() {
           }
         </button>
       </form>
-
-      {/* History side panel */}
-      <ChatHistoryPanel
-        open={historyOpen}
-        onClose={closeHistory}
-        items={historyItems}
-        loading={historyLoading}
-        error={historyError}
-        onSelect={selectSession}
-        onDelete={removeSession}
-        onNewChat={startNewChat}
-      />
 
       {/* Typing dot animation keyframes (injected once) */}
       <style>{`

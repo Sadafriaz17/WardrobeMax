@@ -30,20 +30,22 @@ const GRADIENTS = [
  * Always returns the same gradient for the same input.
  */
 function pickGradient(str = '') {
+  const value = str ?? ''
   let hash = 0
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash * 31 + str.charCodeAt(i)) >>> 0
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash * 31 + value.charCodeAt(i)) >>> 0
   }
   return GRADIENTS[hash % GRADIENTS.length]
 }
 
 /** Extract up to 2 uppercase chars from a string for the monogram. */
 function toMonogram(str = '') {
-  const words = str.trim().split(/\s+/)
+  const value = str ?? ''
+  const words = value.trim().split(/\s+/)
   if (words.length >= 2) {
     return (words[0][0] + words[1][0]).toUpperCase()
   }
-  return str.slice(0, 2).toUpperCase() || '?'
+  return value.slice(0, 2).toUpperCase() || '?'
 }
 
 export default function ItemImage({ src, alt = '', monogram, className = '', style = {} }) {
