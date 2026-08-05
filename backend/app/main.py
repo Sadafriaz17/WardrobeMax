@@ -1,16 +1,35 @@
+import json
 import mimetypes
 import os
 import uuid
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app import schemas
 from app import auth as auth_utils
 from app import ml_stubs
+
+# Conversation-memory helpers (ml/chatbot). These are pure functions over the
+# per-session state dict — see ml/chatbot/memory.py for the state shape.
+# `from app import ml_stubs` above inserts ml/chatbot onto sys.path when the
+# backend process starts (see ml_stubs._REPO_ROOT), so this import resolves to
+# ml/chatbot/memory.py.
+from memory import (  # type: ignore
+    empty_conversation_state,
+    from_payload,
+    to_payload,
+    update_preferences,
+    add_message,
+    add_outfit,
+    apply_message_update,
+    set_palette,
+    clear_palette,
+    extract_preferences_from_text,
+)
 
 app = FastAPI(
     title="WardrobeMax API",
@@ -78,6 +97,113 @@ def _upload_to_storage(current: auth_utils.CurrentUser, file_bytes: bytes, filen
             detail=f"Failed to upload image to Supabase Storage: {e}",
         )
     return current.db.storage.from_(_STORAGE_BUCKET).get_public_url(path)
+
+
+# =============================================================================
+# Conversation-state helpers
+# -----------------------------------------------------------------------------
+# The per-session memory (accumulated preferences, structured outfit history,
+# rolling message window, selected palette) is persisted as a JSON blob on the
+# chat_sessions row via the additive ``conversation_state`` column (see
+# docs/chatbot-upgrade-migration.sql). RLS scopes queries to the caller's own
+# rows, so state can never leak across users. To stay backwards-compatible
+# with deployments where the migration hasn't run yet, both helpers tolerate a
+# missing column (treated as empty state / no-op write).
+# =============================================================================
+
+def _safe_get_session_state(current: auth_utils.CurrentUser, session_id: str) -> dict:
+    """Load and deserialize the session's conversation_state JSON blob.
+
+    Returns an empty state dict if the column doesn't exist yet, if the JSON
+    is malformed, or if the session row has no state saved.
+    """
+    try:
+        res = (
+            current.db.table("chat_sessions")
+            .select("conversation_state")
+            .eq("id", session_id)
+            .execute()
+        )
+    except Exception:
+        # Column doesn't exist yet (migration not applied) -> empty state.
+        return empty_conversation_state()
+    if not res.data:
+        return empty_conversation_state()
+    raw = res.data[0].get("conversation_state")
+    if not raw:
+        return empty_conversation_state()
+    try:
+        payload = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, json.JSONDecodeError):
+        return empty_conversation_state()
+    return from_payload(payload)
+
+
+def _safe_persist_session_state(current: auth_utils.CurrentUser, session_id: str, state: dict) -> None:
+    """Serialize the session's conversation_state and write it back. Swallows
+    errors if the migration column doesn't exist yet (state then lives only in
+    the client's request payloads, same as before the upgrade)."""
+    try:
+        current.db.table("chat_sessions").update(
+            {"conversation_state": json.dumps(to_payload(state))}
+        ).eq("id", session_id).execute()
+    except Exception:
+        pass
+
+
+def _resolve_session(current: auth_utils.CurrentUser, session_id: Optional[str]) -> str:
+    """Reuse the caller's session if provided and owned, otherwise create a
+    new chat_sessions row. Returns the session id."""
+    if session_id:
+        sess_res = current.db.table("chat_sessions").select("id").eq("id", session_id).execute()
+        if not sess_res.data:
+            raise HTTPException(status_code=404, detail="Chat session not found")
+        return session_id
+    sess_res = current.db.table("chat_sessions").insert({"user_id": current.profile["id"]}).execute()
+    return sess_res.data[0]["id"]
+
+
+def _load_wardrobe(current: auth_utils.CurrentUser) -> list[dict]:
+    """Fetch the user's wardrobe items in the compact dict shape the LLM
+    expects (id/type/color/formality/season)."""
+    items_res = current.db.table("wardrobe_items").select("*").execute()
+    return [
+        {"id": i["id"], "type": i["type"], "color": i["color"],
+         "formality": i["formality"], "season": i["season"]}
+        for i in items_res.data
+    ]
+
+
+def _log_messages(current: auth_utils.CurrentUser, session_id: str, user_text: str, assistant_text: str) -> None:
+    """Persist both sides of a turn to chat_messages (for history view)."""
+    current.db.table("chat_messages").insert([
+        {"session_id": session_id, "sender": "user", "message": user_text},
+        {"session_id": session_id, "sender": "assistant", "message": assistant_text},
+    ]).execute()
+
+
+def _persist_recommendation(
+    current: auth_utils.CurrentUser,
+    session_id: str,
+    result: dict,
+) -> str:
+    """Create a stylist_recommendations row + its recommendation_items rows.
+    Returns the recommendation id."""
+    rec_payload = {
+        "session_id": session_id,
+        "user_id": current.profile["id"],
+        "reasoning": result["reasoning"],
+    }
+    rec_res = current.db.table("stylist_recommendations").insert(rec_payload).execute()
+    rec = rec_res.data[0]
+
+    item_rows = [
+        {"recommendation_id": rec["id"], "wardrobe_item_id": v}
+        for v in result["outfit"].values() if v
+    ]
+    if item_rows:
+        current.db.table("recommendation_items").insert(item_rows).execute()
+    return rec["id"]
 
 
 @app.get("/")
@@ -480,6 +606,75 @@ def get_chat_session_messages(
     return items
 
 
+# ── Color palette endpoints (§5) ──────────────────────────────────────────────
+# Palette selection is a discrete UI interaction: the frontend fetches
+# palettes derived from the user's *actual* wardrobe, renders them as
+# selectable swatch chips, and sends the chosen palette id back. The palette
+# is then stored in the session's conversation state and treated as a hard
+# constraint on every subsequent outfit generation (including regenerations)
+# until the user changes or clears it.
+
+@app.post("/api/chat/palettes")
+def get_color_palettes(
+    payload: schemas.PaletteRequest,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """Analyze the user's wardrobe and return the color palettes that are
+    actually achievable from it (each palette only includes colors present in
+    the catalog — no invented colors). The payload only carries an optional
+    session_id so a session needn't exist yet to preview palettes."""
+    wardrobe_dicts = _load_wardrobe(current)
+    palettes = ml_stubs.generate_color_palettes(wardrobe_dicts)
+    return {"palettes": palettes}
+
+
+@app.post("/api/chat/palettes/select")
+def select_color_palette(
+    payload: schemas.PaletteSelectRequest,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """Persist the user's chosen palette on the conversation state. The
+    palette is re-validated against the user's actual wardrobe before being
+    stored — color names must map to colors that exist in at least one item —
+    so the follow-up outfit generation always has something to match."""
+    session_id = _resolve_session(current, payload.session_id)
+    state = _safe_get_session_state(current, session_id)
+
+    # Validate palette_id + colors against the real wardrobe.
+    wardrobe_dicts = _load_wardrobe(current)
+    palettes = ml_stubs.generate_color_palettes(wardrobe_dicts)
+    available = {p["id"]: p for p in palettes}
+    if payload.palette_id not in available:
+        raise HTTPException(status_code=400, detail="Unknown palette id")
+
+    # The palette's color_names come from the wardrobe analysis itself (never
+    # from the client) so they're guaranteed to exist in the catalog.
+    palette = available[payload.palette_id]
+    state = set_palette(
+        state,
+        palette["id"],
+        palette.get("color_names") or [],
+        palette.get("colors") or [],
+    )
+    _safe_persist_session_state(current, session_id, state)
+    return {"session_id": session_id, "palette": state.get("palette")}
+
+
+@app.post("/api/chat/palettes/clear")
+def clear_color_palette(
+    payload: schemas.PaletteClearRequest,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """Drop the selected palette constraint (user asked to broaden colors)."""
+    session_id = _resolve_session(current, payload.session_id)
+    state = _safe_get_session_state(current, session_id)
+    state = clear_palette(state)
+    _safe_persist_session_state(current, session_id, state)
+    return {"session_id": session_id, "palette": None}
+
+
+# ── Chat recommendation endpoints ────────────────────────────────────────────
+
 @app.post("/api/chat/recommend", response_model=schemas.RecommendResponse, status_code=status.HTTP_201_CREATED)
 def get_outfit_recommendation(
     payload: schemas.RecommendRequest,
@@ -491,61 +686,152 @@ def get_outfit_recommendation(
     calls the real Groq-backed ml/chatbot implementation (see that module's
     README). Persists the recommendation so it shows up in chat history.
 
-    Also persists the conversation itself: if no session_id is supplied, a new
-    chat_sessions row is created; the user's occasion and the assistant's
-    reasoning are logged as chat_messages so the chat history view (GET
-    /api/chat/sessions) has something to show. This is purely additive -- the
-    recommendation logic and response shape are unchanged.
+    Conversation memory (§4): the per-session state (accumulated preferences,
+    structured outfit history, selected palette, rolling message window) is
+    loaded from the chat_sessions row, updated with this turn's message(s),
+    and persisted back before returning.
+
+    Regeneration (§3): when ``is_regenerate`` is true (UI button or intent
+    classifier), the server-side duplicate guard compares the generated outfit
+    against every previously suggested outfit in the session and regenerates
+    once with an explicit avoid-items list if it's a duplicate.
     """
     # Resolve the chat session: reuse the caller's if provided, else create one.
-    session_id = payload.session_id
-    if session_id:
-        # Verify the session exists and belongs to this user. RLS's select
-        # policy on chat_sessions scopes to the caller's own rows, so a
-        # foreign/nonexistent id returns zero rows -> 404.
-        sess_res = current.db.table("chat_sessions").select("id").eq("id", session_id).execute()
-        if not sess_res.data:
-            raise HTTPException(status_code=404, detail="Chat session not found")
-    else:
-        sess_res = current.db.table("chat_sessions").insert({"user_id": current.profile["id"]}).execute()
-        session_id = sess_res.data[0]["id"]
+    session_id = _resolve_session(current, payload.session_id)
 
-    items_res = current.db.table("wardrobe_items").select("*").execute()
-    wardrobe_dicts = [
-        {"id": i["id"], "type": i["type"], "color": i["color"], "formality": i["formality"], "season": i["season"]}
-        for i in items_res.data
-    ]
+    # Load per-session memory.
+    state = _safe_get_session_state(current, session_id)
 
+    # Accumulate the user's newly stated preferences into session memory.
+    state = update_preferences(state, extract_preferences_from_text(payload.occasion))
+    if payload.color_preference:
+        state = update_preferences(state, {"colors": payload.color_preference})
+    # Record the user's message in the rolling window BEFORE the LLM call.
+    state = add_message(state, "user", payload.occasion)
+
+    wardrobe_dicts = _load_wardrobe(current)
     style_preference = current.profile.get("style_preference")
-    result = ml_stubs.recommend_outfit(payload.occasion, wardrobe_dicts, style_preference=style_preference)
 
-    # Log the user's message and the assistant's reasoning to the session.
-    current.db.table("chat_messages").insert([
-        {"session_id": session_id, "sender": "user", "message": payload.occasion},
-        {"session_id": session_id, "sender": "assistant", "message": result["reasoning"]},
-    ]).execute()
+    result = ml_stubs.recommend_outfit(
+        payload.occasion,
+        wardrobe_dicts,
+        style_preference=style_preference,
+        conversation_state=state,
+        is_regenerate=payload.is_regenerate,
+    )
 
-    rec_payload = {
-        "session_id": session_id,
-        "user_id": current.profile["id"],
-        "reasoning": result["reasoning"],
-    }
-    rec_res = current.db.table("stylist_recommendations").insert(rec_payload).execute()
-    rec = rec_res.data[0]
+    # Update session memory with the assistant's reply + the structured outfit.
+    state = apply_message_update(state, payload.occasion, result["reasoning"])
+    state = add_outfit(state, result["outfit"])
+    _safe_persist_session_state(current, session_id, state)
 
-    item_rows = [
-        {"recommendation_id": rec["id"], "wardrobe_item_id": v}
-        for v in result["outfit"].values() if v
-    ]
-    if item_rows:
-        current.db.table("recommendation_items").insert(item_rows).execute()
+    # Log the conversation to chat_messages and persist the recommendation.
+    _log_messages(current, session_id, payload.occasion, result["reasoning"])
+    rec_id = _persist_recommendation(current, session_id, result)
 
     return schemas.RecommendResponse(
         occasion=result["occasion"],
         outfit=schemas.OutfitPick(**result["outfit"]),
         reasoning=result["reasoning"],
-        recommendation_id=rec["id"],
+        recommendation_id=rec_id,
     )
+
+
+@app.post("/api/chat/recommend/stream")
+def get_outfit_recommendation_stream(
+    payload: schemas.RecommendStreamRequest,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """
+    Streaming AI Stylist endpoint. Behaves like POST /api/chat/recommend but
+    returns the response as Server-Sent Events (SSE) so the frontend can
+    display the bot's reply word-by-word, ChatGPT-style.
+
+    The response is a stream of newline-delimited JSON objects, each with a
+    "type" field:
+
+      {"type": "reasoning", "content": "<partial text>"}
+        — Accumulate these to display the reasoning as it streams.
+
+      {"type": "outfit", "outfit": {"top": id|None, ...}}
+        — The final outfit (emitted once, at the end).
+
+      {"type": "done", "result": {<full recommendation>}}
+        — The complete recommendation, same shape as the non-streaming
+          endpoint's response (minus recommendation_id, which is assigned
+          after the stream completes).
+
+      {"type": "error", "error": "<message>"}
+        — Emitted if the LLM call fails.
+
+    The session is resolved the same way as the non-streaming endpoint:
+    reuse the caller's session_id if provided, else create a new one.
+    Per-session conversation memory (preferences, outfit history, palette,
+    rolling message window) is loaded before generation and persisted after
+    the stream completes, so follow-ups in the same session have full context.
+    """
+    # Resolve the chat session + load per-session memory synchronously.
+    session_id = _resolve_session(current, payload.session_id)
+    state = _safe_get_session_state(current, session_id)
+
+    # Accumulate the user's newly stated preferences into session memory.
+    state = update_preferences(state, extract_preferences_from_text(payload.occasion))
+    if payload.color_preference:
+        state = update_preferences(state, {"colors": payload.color_preference})
+    # Record the user's message in the rolling window BEFORE the LLM call.
+    state = add_message(state, "user", payload.occasion)
+
+    wardrobe_dicts = _load_wardrobe(current)
+    style_preference = current.profile.get("style_preference")
+    is_regenerate = payload.is_regenerate
+
+    def _stream():
+        """Generator that yields SSE-formatted chunks.
+
+        When the LLM finishes (the 'done' chunk arrives), we persist the
+        session memory and the recommendation to the database — same as the
+        non-streaming endpoint — so it shows up in chat history. The
+        recommendation_id is added to the 'done' chunk's result before it's
+        sent to the client.
+        """
+        try:
+            current_state = state  # captured from the enclosing scope
+            streamed_something = False
+            for chunk in ml_stubs.recommend_outfit_stream(
+                payload.occasion,
+                wardrobe_dicts,
+                style_preference=style_preference,
+                conversation_state=current_state,
+                is_regenerate=is_regenerate,
+            ):
+                streamed_something = True
+                if chunk["type"] == "done":
+                    result = chunk["result"]
+
+                    # Update + persist session memory (assistant message +
+                    # structured outfit in history).
+                    current_state = apply_message_update(
+                        current_state, payload.occasion, result["reasoning"]
+                    )
+                    current_state = add_outfit(current_state, result["outfit"])
+                    _safe_persist_session_state(current, session_id, current_state)
+
+                    # Persist the conversation: user message + assistant reasoning.
+                    _log_messages(current, session_id, payload.occasion, result["reasoning"])
+                    # Persist the recommendation + its items.
+                    rec_id = _persist_recommendation(current, session_id, result)
+
+                    # Attach the recommendation_id to the result.
+                    result["recommendation_id"] = rec_id
+                    chunk["result"] = result
+
+                yield f"data: {json.dumps(chunk)}\n\n"
+            if not streamed_something:
+                yield f"data: {json.dumps({'type': 'error', 'error': 'No response from stylist.'})}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'error': str(exc)})}\n\n"
+
+    return StreamingResponse(_stream(), media_type="text/event-stream")
 
 
 # ==========================================

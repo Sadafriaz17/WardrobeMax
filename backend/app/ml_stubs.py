@@ -34,6 +34,8 @@ load_dotenv(_REPO_ROOT / "ml" / "tryon" / ".env")
 load_dotenv(_REPO_ROOT / "ml" / "tagging" / ".env")
 
 from chatbot import recommend_outfit as _real_recommend_outfit  # noqa: E402
+from chatbot import recommend_outfit_stream as _real_recommend_outfit_stream  # noqa: E402
+from palettes import generate_color_palettes as _real_generate_color_palettes  # noqa: E402
 from tryon import get_tryon_result as _real_get_tryon_result  # noqa: E402
 from tag_image import tag_image as _real_tag_image  # noqa: E402
 from remove_background import remove_background as _real_remove_background  # noqa: E402
@@ -79,9 +81,67 @@ def tag_image(image_bytes: bytes) -> dict:
     return tags
 
 
-def recommend_outfit(occasion: str, wardrobe: list[dict], style_preference: str | None = None) -> dict:
-    """Delegates to the real ml/chatbot implementation (Groq-backed)."""
-    return _real_recommend_outfit(occasion, wardrobe, style_preference=style_preference)
+def recommend_outfit(
+    occasion: str,
+    wardrobe: list[dict],
+    style_preference: str | None = None,
+    conversation_history: list[dict] | None = None,
+    previously_recommended_outfits: list[dict] | None = None,
+    conversation_state: dict | None = None,
+    is_regenerate: bool = False,
+) -> dict:
+    """Delegates to the real ml/chatbot implementation (Groq-backed).
+
+    conversation_history and previously_recommended_outfits are passed
+    through so the LLM can maintain context and avoid duplicate outfits.
+    conversation_state is the richer per-session state (accumulated
+    preferences, structured outfit history, selected palette) — when
+    supplied it supersedes the two legacy kwargs (see ml/chatbot/memory.py).
+    is_regenerate triggers the server-side duplicate guard (see
+    ml/chatbot/chatbot.py).
+    """
+    return _real_recommend_outfit(
+        occasion,
+        wardrobe,
+        style_preference=style_preference,
+        conversation_history=conversation_history,
+        previously_recommended_outfits=previously_recommended_outfits,
+        conversation_state=conversation_state,
+        is_regenerate=is_regenerate,
+    )
+
+
+def recommend_outfit_stream(
+    occasion: str,
+    wardrobe: list[dict],
+    style_preference: str | None = None,
+    conversation_history: list[dict] | None = None,
+    previously_recommended_outfits: list[dict] | None = None,
+    conversation_state: dict | None = None,
+    is_regenerate: bool = False,
+):
+    """Delegates to the real ml/chatbot streaming implementation (Groq-backed).
+
+    Yields dicts of the form:
+      {"type": "reasoning", "content": "<partial text>"}
+      {"type": "outfit", "outfit": {...}}
+      {"type": "done", "result": {...}}
+    """
+    return _real_recommend_outfit_stream(
+        occasion,
+        wardrobe,
+        style_preference=style_preference,
+        conversation_history=conversation_history,
+        previously_recommended_outfits=previously_recommended_outfits,
+        conversation_state=conversation_state,
+        is_regenerate=is_regenerate,
+    )
+
+
+def generate_color_palettes(wardrobe: list[dict]) -> list[dict]:
+    """Analyze the user's wardrobe and return real, achievable color palettes
+    (each palette is only offered if items in that color family exist)."""
+    return _real_generate_color_palettes(wardrobe)
 
 
 def generate_tryon(

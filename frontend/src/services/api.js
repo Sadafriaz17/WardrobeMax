@@ -113,13 +113,131 @@ export async function deleteItem(itemId) {
 
 /**
  * @param {string} occasion
- * @param {{ sessionId?: string }} [opts] sessionId to reuse an open chat session
+ * @param {{ sessionId?: string, conversationHistory?: Array, previouslyRecommendedOutfits?: Array, isRegenerate?: boolean, colorPreference?: string }} [opts]
  * @returns {Promise<{occasion, outfit: {top,bottom,shoes,accessory}, reasoning, recommendation_id}>}
  */
-export async function getRecommendation(occasion, { sessionId } = {}) {
+export async function getRecommendation(occasion, { sessionId, conversationHistory, previouslyRecommendedOutfits, isRegenerate = false, colorPreference } = {}) {
   return request('/api/chat/recommend', {
     method: 'POST',
-    body: { occasion, session_id: sessionId ?? null },
+    body: {
+      occasion,
+      session_id: sessionId ?? null,
+      conversation_history: conversationHistory ?? null,
+      previously_recommended_outfits: previouslyRecommendedOutfits ?? null,
+      is_regenerate: isRegenerate,
+      color_preference: colorPreference ?? null,
+    },
+    auth: true,
+  })
+}
+
+/**
+ * Streaming recommendation — uses the SSE endpoint so the frontend can
+ * display the bot's reply word-by-word, ChatGPT-style.
+ *
+ * @param {string} occasion
+ * @param {{ sessionId?: string, conversationHistory?: Array, previouslyRecommendedOutfits?: Array, isRegenerate?: boolean, colorPreference?: string }} [opts]
+ * @param {(chunk: {type: string, content?: string, outfit?: object, result?: object, error?: string}) => void} onChunk
+ *   Called for each SSE chunk as it arrives.
+ * @returns {Promise<void>} Resolves when the stream completes.
+ */
+export async function getRecommendationStream(occasion, opts = {}, onChunk) {
+  const { sessionId, conversationHistory, previouslyRecommendedOutfits, isRegenerate = false, colorPreference } = opts
+  const token = await getAccessToken()
+  const headers = { 'Content-Type': 'application/json' }
+  if (token) headers['Authorization'] = `Bearer ${token}`
+
+  const res = await fetch(`${BASE_URL}/api/chat/recommend/stream`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      occasion,
+      session_id: sessionId ?? null,
+      conversation_history: conversationHistory ?? null,
+      previously_recommended_outfits: previouslyRecommendedOutfits ?? null,
+      is_regenerate: isRegenerate,
+      color_preference: colorPreference ?? null,
+    }),
+  })
+
+  if (!res.ok) {
+    let detail = `Stream request failed: ${res.status}`
+    try {
+      const errBody = await res.json()
+      if (errBody?.detail) detail = typeof errBody.detail === 'string' ? errBody.detail : detail
+    } catch { /* ignore non-JSON error bodies */ }
+    throw new Error(detail)
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      const text = decoder.decode(value, { stream: true })
+      // SSE messages are separated by double newlines. Split and process each.
+      const lines = text.split('\n')
+      for (const line of lines) {
+        const trimmed = line.trim()
+        if (trimmed.startsWith('data:')) {
+          const jsonStr = trimmed.slice(5).trim()
+          if (jsonStr) {
+            try {
+              const chunk = JSON.parse(jsonStr)
+              onChunk(chunk)
+            } catch {
+              // Ignore malformed JSON chunks
+            }
+          }
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+/**
+ * Fetch the color palettes that are actually achievable from the user's
+ * wardrobe (each palette only includes colors present in the catalog).
+ * @param {{ sessionId?: string }} [opts]
+ * @returns {Promise<{palettes: Array<{id, name, colors: string[], color_names: string[], item_count: number}>}>}
+ */
+export async function getColorPalettes({ sessionId } = {}) {
+  return request('/api/chat/palettes', {
+    method: 'POST',
+    body: { session_id: sessionId ?? null },
+    auth: true,
+  })
+}
+
+/**
+ * Persist the user's chosen palette on the conversation state. The palette
+ * is re-validated against the user's actual wardrobe server-side.
+ * @param {string} paletteId
+ * @param {{ sessionId?: string }} [opts]
+ * @returns {Promise<{session_id: string, palette: {id, colors, swatches} | null}>}
+ */
+export async function selectColorPalette(paletteId, { sessionId } = {}) {
+  return request('/api/chat/palettes/select', {
+    method: 'POST',
+    body: { session_id: sessionId ?? null, palette_id: paletteId },
+    auth: true,
+  })
+}
+
+/**
+ * Drop the selected palette constraint (user asked to broaden colors).
+ * @param {{ sessionId?: string }} [opts]
+ * @returns {Promise<{session_id: string, palette: null}>}
+ */
+export async function clearColorPalette({ sessionId } = {}) {
+  return request('/api/chat/palettes/clear', {
+    method: 'POST',
+    body: { session_id: sessionId ?? null },
     auth: true,
   })
 }

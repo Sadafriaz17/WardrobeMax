@@ -209,6 +209,21 @@ class OutfitPick(BaseModel):
 class RecommendRequest(BaseModel):
     occasion: str
     session_id: Optional[str] = None  # attach to an existing chat session if provided
+    # Optional conversation context for the LLM (user + assistant turns).
+    # When provided, the LLM uses this to maintain continuity and avoid
+    # repeating previously suggested outfits.
+    conversation_history: Optional[List[dict]] = None
+    # Outfit dicts from prior turns in this conversation, used to steer the
+    # LLM away from duplicate recommendations when the user asks for
+    # alternatives.
+    previously_recommended_outfits: Optional[List[dict]] = None
+    # True when the caller detected a "give me a different outfit" intent
+    # (UI regenerate button or intent classifier). Triggers the server-side
+    # duplicate guard (see ml/chatbot/chatbot.py).
+    is_regenerate: bool = False
+    # Explicit color preference stated in the message ("in blue") — maps onto
+    # the accumulated preferences and skips the palette-selection step.
+    color_preference: Optional[str] = None
 
 
 class RecommendResponse(BaseModel):
@@ -216,3 +231,46 @@ class RecommendResponse(BaseModel):
     outfit: OutfitPick
     reasoning: str
     recommendation_id: str
+
+
+class ChatMessageHistoryItem(BaseModel):
+    """A single message in the conversation history passed to the LLM."""
+    role: str  # 'user' or 'assistant'
+    content: str
+
+
+class RecommendStreamRequest(BaseModel):
+    """Request body for the streaming recommendation endpoint.
+
+    Mirrors RecommendRequest but is a separate model so the streaming
+    endpoint can evolve independently if needed.
+    """
+    occasion: str
+    session_id: Optional[str] = None
+    conversation_history: Optional[List[dict]] = None
+    previously_recommended_outfits: Optional[List[dict]] = None
+    # True when the caller detected a "give me a different outfit" intent
+    # (UI regenerate button or intent classifier). Triggers the server-side
+    # duplicate guard (see ml/chatbot/chatbot.py).
+    is_regenerate: bool = False
+    # Explicit color preference stated in the message ("in blue") — maps onto
+    # the accumulated preferences and skips the palette-selection step.
+    color_preference: Optional[str] = None
+
+
+# ── Color palette (§5) ────────────────────────────────────────────────────────
+
+class PaletteRequest(BaseModel):
+    """Fetch achievable color palettes from the user's wardrobe."""
+    session_id: Optional[str] = None  # optional; a session isn't required to preview palettes
+
+
+class PaletteSelectRequest(BaseModel):
+    """Persist the user's chosen palette on the conversation state."""
+    session_id: Optional[str] = None
+    palette_id: str
+
+
+class PaletteClearRequest(BaseModel):
+    """Drop the selected palette constraint."""
+    session_id: Optional[str] = None
