@@ -90,6 +90,198 @@
   :root { --shell-max: 1200px; }
 }
 
+/* ── Room-page zone tokens (extracted from ClosetHub.jsx) ───── */
+:root {
+  --surface-wood:      #2b2420;
+  --surface-wood-2:    #221c16;
+  --surface-wood-3:    #1e1811;
+  --surface-wood-light:#3a3128;
+  --surface-taupe:     rgba(20, 16, 12, 0.32);
+  --surface-taupe-2:   rgba(20, 16, 12, 0.5);
+  --surface-taupe-solid:#2a221c;
+  --surface-glass:     rgba(28, 23, 18, 0.86);
+  --surface-glass-2:   rgba(34, 28, 22, 0.94);
+  --text-warm-white:   rgba(240, 217, 168, 0.12);
+  --accent-gold:       #d8a862;
+  --accent-gold-light: #f0d9a8;
+  --accent-gold-dark:  #c9a24b;
+  --ink-shadow:        rgba(10, 8, 6, 0.3);
+  --vignette:          radial-gradient(120% 90% at 50% 0%, var(--surface-wood) 0%, var(--bg) 60%, #0f0c09 100%);
+}
+
+/* ── Light theme override — Closet / Stylist / Try-On / Outfits /
+   Edit Profile / shared bottom nav ───────────────────────────
+   Scoped to .app-shell only. Room (ClosetHub.jsx, no shell wrapper)
+   and the landing page (also no shell wrapper) fall outside this
+   selector and keep the original dark tokens defined above untouched.
+   Every color-bearing custom property that any CSS rule under
+   .app-shell resolves to is re-pointed here; nothing is duplicated
+   as raw hex in individual component files. */
+.app-shell {
+  --bg:            #f3ecdc;
+  --bg-2:          #ece0c9;
+  --bg-3:          #ddc9a3;
+  --surface:       #faf6ec;
+  --surface-2:     #f3ecdc;
+  --surface-3:     #e8dcc0;
+  --ink:           #2b2118;
+  --ink-2:         rgba(43, 33, 24, 0.68);
+  --ink-3:         rgba(43, 33, 24, 0.45);
+
+  --green:         #b07e33;
+  --green-light:   #d9a758;
+  --green-dark:    #8a5f22;
+  --green-soft:    rgba(176, 126, 51, 0.14);
+
+  --glass-bg:      rgba(251, 248, 241, 0.86);
+  --glass-bg-2:    rgba(243, 236, 219, 0.94);
+  --glass-border:  rgba(43, 33, 24, 0.1);
+  --glass-shadow:  0 8px 32px rgba(120, 95, 55, 0.16);
+
+  --shadow-sm:     0 2px 8px rgba(70, 52, 28, 0.10);
+  --shadow-md:     0 8px 24px rgba(70, 52, 28, 0.12);
+  --shadow-lg:     0 16px 48px rgba(70, 52, 28, 0.16);
+  --shadow-fab:    0 8px 28px rgba(70, 52, 28, 0.22);
+
+  /* Room-zone tokens also read inside app-shell pages (e.g. Edit
+     Profile's --accent-gold, several card/glass rules shared with
+     the Room styles) — re-pointed here so those pages go light
+     without touching the Room's own values above. */
+  --surface-wood:      #f3ecdc;
+  --surface-wood-2:    #ecdfc4;
+  --surface-wood-3:    #e2d0ac;
+  --surface-wood-light:#f8f2e4;
+  --surface-taupe:     rgba(120, 95, 60, 0.08);
+  --surface-taupe-2:   rgba(120, 95, 60, 0.14);
+  --surface-taupe-solid:#efe6d2;
+  --surface-glass:     rgba(251, 248, 241, 0.86);
+  --surface-glass-2:   rgba(243, 236, 219, 0.94);
+  --text-warm-white:   rgba(216, 168, 98, 0.14);
+  --accent-gold:       #b07e33;
+  --accent-gold-light: #d9a758;
+  --accent-gold-dark:  #8a5f22;
+  --ink-shadow:        rgba(70, 52, 28, 0.14);
+}
+
+/* Explicit background pins for the elements that read the
+   surface-wood/-2/-3 chain as a full-bleed panel background
+   (try-on screen + card, chat bubbles, pick tiles, history cards,
+   upload rows). Pinned directly to the reference cream swatch
+   (#f3ecdc family) with a selector specific enough to always win,
+   instead of relying purely on the variable chain — this is what
+   was rendering as a saturated gold block before. Room and the
+   landing page don't use the .app-shell prefix, so they're
+   unaffected. */
+.app-shell .tryon-screen,
+.app-shell .pick-tile,
+.app-shell .bubble-bot,
+.app-shell .tryon-empty,
+.app-shell .photo-upload-row,
+.app-shell .tryon-action-area,
+.app-shell .tryon-history-card {
+  background: #f3ecdc;
+}
+.app-shell .tryon-card {
+  background: #faf6ec;
+}
+.app-shell .pick-tile {
+  border-color: #ecdfc4;
+}
+.app-shell .photo-upload-btn {
+  background: #ecdfc4;
+}
+.app-shell .photo-upload-btn:hover {
+  background: #f3ecdc;
+}
+
+/* ── Ambient glow utilities ──────────────────────────────── */
+.ambient-glow {
+  position: relative;
+}
+.ambient-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 0%, var(--text-warm-white) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ambient-glow-soft {
+  position: relative;
+}
+.ambient-glow-soft::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 30%, rgba(216, 168, 98, 0.08) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Vignette overlay ─────────────────────────────────────── */
+.vignette {
+  position: relative;
+}
+.vignette::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(10, 8, 6, 0.4) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* ── 3D scroll + pop-up animation (Landing page) ─────────── */
+@media (prefers-reduced-motion: no-preference) {
+  .landing-section {
+    perspective: 1200px;
+    transform-style: preserve-3d;
+  }
+
+  .landing-section-title.revealed {
+    animation: pop-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .landing-step.revealed {
+    animation: pop-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .landing-doorway-card.revealed {
+    animation: pop-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .landing-cta-band.revealed h2,
+  .landing-cta-band.revealed p,
+  .landing-cta-band.revealed .btn-primary {
+    animation: pop-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-section-title.revealed,
+  .landing-step.revealed,
+  .landing-doorway-card.revealed,
+  .landing-cta-band.revealed h2,
+  .landing-cta-band.revealed p,
+  .landing-cta-band.revealed .btn-primary {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.94) rotateX(2deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateX(0deg);
+  }
+}
+
 /* ── Reset ──────────────────────────────────────────────── */
 *,
 *::before,
@@ -101,6 +293,10 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Landing page's #how-it-works anchor jump would otherwise land
+     partly hidden under the fixed .landing-nav bar. */
+  scroll-padding-top: 84px;
+  scroll-behavior: smooth;
 }
 
 html,
@@ -108,6 +304,16 @@ body,
 #root {
   width: 100%;
   min-height: 100vh;
+  /* Prevent a horizontal scrollbar / rubber-band gap from the hero's
+     scroll-driven scale/translate transforms. */
+  overflow-x: hidden;
+}
+
+html,
+body {
+  /* Background on <html> too (not just <body>) so mobile Safari's
+     overscroll bounce shows the theme color instead of flashing white. */
+  background: var(--bg);
 }
 
 body {
@@ -117,6 +323,19 @@ body {
   background: var(--bg);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+}
+
+/* .app-shell caps its own width and centers itself, so on any
+   viewport wider than that cap, the raw <body> background shows
+   as bars down both sides. body's own --bg only resolves the root
+   (dark) value since the light override lives on .app-shell, not
+   on body — so pin body/html to the same cream directly whenever
+   an app-shell page is mounted. Room and the landing page render
+   straight under body with no .app-shell wrapper, so this has no
+   effect on either of them. */
+html:has(.app-shell),
+body:has(.app-shell) {
+  background: #f3ecdc;
 }
 
 button {
@@ -129,6 +348,11 @@ button {
 img {
   display: block;
   max-width: 100%;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
 }
 
 input, textarea {
@@ -301,6 +525,10 @@ input, textarea {
   padding: var(--sp-sm) var(--sp-md);
   scrollbar-width: none;
   -ms-overflow-style: none;
+  background: var(--surface-taupe);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--glass-border);
 }
 .chip-row::-webkit-scrollbar { display: none; }
 
@@ -344,7 +572,7 @@ input, textarea {
 }
 .item-tile:hover {
   transform: translateY(-3px) scale(1.01);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-md), 0 0 24px rgba(216, 168, 98, 0.15);
 }
 .item-tile:active {
   transform: scale(0.97);
@@ -367,7 +595,7 @@ input, textarea {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   background: rgba(28, 23, 18, 0.9);
-  color: var(--ink);
+  color: #f3ecdc;
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -379,11 +607,11 @@ input, textarea {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: rgba(28, 23, 18, 0.92);
+  background: rgba(196, 189, 173, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.1);
   display: grid;
   place-items: center;
-  color: var(--ink-2);
+  color: #f3ecdc;
   transition: all 0.18s var(--ease-out);
   cursor: pointer;
 }
@@ -429,9 +657,9 @@ input, textarea {
   height: 88px;
   border-radius: var(--r-tile);
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--surface-wood-2);
   box-shadow: var(--shadow-sm);
-  border: 2px solid var(--surface);
+  border: 2px solid var(--surface-wood);
   transition: transform 0.2s var(--ease-out);
 }
 .pick-tile:hover { transform: scale(1.04); }
@@ -454,6 +682,11 @@ input, textarea {
   align-items: center;
   justify-content: space-between;
   padding: var(--sp-md) var(--sp-md) 0;
+  background: var(--surface-taupe);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  margin: 0;
+  border-bottom: 1px solid var(--glass-border);
 }
 .section-title {
   font-family: 'Space Grotesk', sans-serif;
@@ -469,6 +702,10 @@ input, textarea {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   padding: var(--sp-sm) var(--sp-md) var(--sp-md);
+  background: var(--surface-taupe-2);
+  border-radius: var(--r-card);
+  margin: 0 var(--sp-md) var(--sp-md);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
 }
 
 @media (min-width: 641px) {
@@ -702,9 +939,9 @@ input, textarea {
   gap: var(--sp-sm);
   padding: var(--sp-sm) var(--sp-md);
   border-bottom: 1px solid var(--glass-border);
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface-taupe);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   flex-shrink: 0;
 }
 .chat-header-btn {
@@ -849,9 +1086,9 @@ input, textarea {
   border-bottom-right-radius: 4px;
 }
 .bubble-bot {
-  background: var(--surface);
+  background: var(--surface-wood-2);
   color: var(--ink);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--surface-glass);
   border-bottom-left-radius: 4px;
   box-shadow: var(--shadow-sm);
 }
@@ -1036,9 +1273,9 @@ input, textarea {
 .chat-input-bar {
   padding: var(--sp-sm) var(--sp-md);
   border-top: 1px solid var(--glass-border);
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface-taupe);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   display: flex;
   gap: var(--sp-sm);
   align-items: center;
@@ -1093,6 +1330,7 @@ input, textarea {
   align-items: center;
   justify-content: center;
   color: var(--green);
+  box-shadow: 0 0 24px rgba(216, 168, 98, 0.2);
 }
 .chat-intro h2 {
   font-family: 'Space Grotesk', sans-serif;
@@ -1114,13 +1352,14 @@ input, textarea {
   display: flex;
   flex-direction: column;
   gap: var(--sp-md);
+  background: var(--surface-wood);
 }
 
 .tryon-card {
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface-wood) 0%, var(--surface-wood-2) 100%);
   border-radius: var(--r-card);
   overflow: hidden;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-md), 0 0 60px rgba(216, 168, 98, 0.06);
 }
 
 .tryon-card-header {
@@ -1128,6 +1367,9 @@ input, textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  background: var(--surface-taupe);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .tryon-wordmark {
@@ -1170,13 +1412,14 @@ input, textarea {
   border-radius: var(--r-tile);
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  background: var(--surface-2);
-  border: 2px dashed var(--bg-3);
+  background: var(--surface-glass-2);
+  border: 2px solid var(--bg-3);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   transition: border-color 0.2s;
+  box-shadow: 0 0 40px rgba(216, 168, 98, 0.06), inset 0 0 30px rgba(20, 16, 12, 0.3);
 }
 .photo-stage.has-image {
   border-style: solid;
@@ -1261,15 +1504,16 @@ input, textarea {
 
 /* No outfit selected state */
 .tryon-empty {
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface-wood-2) 0%, var(--surface-wood-3) 100%);
   border-radius: var(--r-card);
   padding: var(--sp-xl) var(--sp-lg);
   text-align: center;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--surface-taupe);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--sp-md);
+  box-shadow: var(--shadow-md);
 }
 .tryon-empty p {
   font-size: 14px;
@@ -1282,6 +1526,10 @@ input, textarea {
   padding: 0 var(--sp-md) var(--sp-sm);
   display: flex;
   gap: var(--sp-sm);
+  background: var(--surface-wood-2);
+  margin: 0 calc(-1 * var(--sp-md));
+  padding-left: var(--sp-md);
+  padding-right: var(--sp-md);
 }
 .photo-upload-btn {
   display: inline-flex;
@@ -1290,7 +1538,7 @@ input, textarea {
   padding: 9px 16px;
   border-radius: var(--r-pill);
   border: 1.5px solid var(--bg-3);
-  background: var(--surface-2);
+  background: var(--surface-wood-3);
   color: var(--ink-2);
   font-size: 12px;
   font-weight: 600;
@@ -1298,14 +1546,18 @@ input, textarea {
   opacity: 0.85;
 }
 .photo-upload-btn:hover {
-  background: var(--surface-3);
-  border-color: var(--green);
-  color: var(--green-dark);
+  background: var(--surface-wood);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold-light);
   opacity: 1;
 }
 
 .tryon-action-area {
   padding: 0 var(--sp-md) var(--sp-md);
+  background: var(--surface-wood-2);
+  margin: 0 calc(-1 * var(--sp-md));
+  padding-left: var(--sp-md);
+  padding-right: var(--sp-md);
 }
 
 /* ── Animations ──────────────────────────────────────────── */
@@ -1473,6 +1725,7 @@ input, textarea {
 /* ── Shared Section Layout ───────────────────────────────── */
 .landing-section {
   padding: 100px 0;
+  scroll-margin-top: 84px;
 }
 @media (max-width: 640px) {
   .landing-section { padding: 64px 0; }
@@ -2155,6 +2408,16 @@ input, textarea {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  background: var(--surface-wood-2);
+  border-radius: var(--r-card);
+  padding: var(--sp-sm);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.22s var(--ease-out), box-shadow 0.22s var(--ease-out);
+}
+
+.tryon-history-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md), 0 0 16px rgba(216, 168, 98, 0.08);
 }
 
 .tryon-history-card-main {
@@ -2256,7 +2519,9 @@ input, textarea {
 /* Empty state */
 .tryon-history-empty {
   grid-column: 1 / -1;
-  background: var(--surface);
+  background: var(--surface-glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
   border-radius: var(--r-card);
   padding: var(--sp-xl) var(--sp-lg);
@@ -2265,6 +2530,7 @@ input, textarea {
   flex-direction: column;
   align-items: center;
   gap: var(--sp-md);
+  box-shadow: var(--shadow-lg);
 }
 
 .tryon-history-empty h3 {
@@ -2346,7 +2612,9 @@ input, textarea {
   bottom: 0;
   width: 300px;
   max-width: 100vw;
-  background: var(--bg);
+  background: var(--surface-glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border-left: 1px solid var(--glass-border);
   box-shadow: var(--shadow-lg);
   padding: var(--sp-lg) var(--sp-md) calc(var(--sp-xl) + env(safe-area-inset-bottom, 0px));
@@ -2471,7 +2739,9 @@ input, textarea {
   padding: 9px 16px;
   border-radius: var(--r-pill);
   border: 1.5px solid var(--bg-3);
-  background: var(--surface);
+  background: var(--surface-taupe);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: var(--ink-2);
   font-size: 12px;
   font-weight: 600;
@@ -2482,12 +2752,13 @@ input, textarea {
 .history-tab:hover {
   border-color: var(--ink);
   color: var(--ink);
+  background: var(--surface-taupe-2);
 }
 .history-tab.active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--surface);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  background: var(--accent-gold);
+  border-color: var(--accent-gold);
+  color: var(--bg);
+  box-shadow: 0 2px 12px rgba(216, 168, 98, 0.25);
 }
 
 /* ── Chat history list ────────────────────────────────────── */
