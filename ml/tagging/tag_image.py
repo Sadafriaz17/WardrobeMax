@@ -11,7 +11,9 @@ Public API (this is the only thing the backend team needs to import):
 
 Design
 ------
-1. Primary path: Groq API (vision-capable Llama 4 model). We ask it to
+1. Primary path: Groq API (Qwen3.6-27B, the only vision-capable model
+   currently exposed on this Groq account -- Groq doesn't offer a smaller
+   image-input model at the moment). We ask it to
    return ONLY a JSON object and additionally force JSON output via
    response_format={"type": "json_object"} so we don't have to fight
    markdown code fences.
@@ -83,7 +85,7 @@ UNKNOWN = "unknown"
 # ---------------------------------------------------------------------------
 
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
-GROQ_VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct")
+GROQ_VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "qwen/qwen3.6-27b")
 
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_VISION_MODEL", "moondream")
