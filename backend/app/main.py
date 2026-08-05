@@ -1,3 +1,4 @@
+import base64
 import mimetypes
 import os
 import uuid
@@ -78,6 +79,21 @@ def _upload_to_storage(current: auth_utils.CurrentUser, file_bytes: bytes, filen
             detail=f"Failed to upload image to Supabase Storage: {e}",
         )
     return current.db.storage.from_(_STORAGE_BUCKET).get_public_url(path)
+
+
+def _persist_tryon_result(current: auth_utils.CurrentUser, result_image_url: str) -> str:
+    """ml/tryon (both the Stage A stub and the live Modal Stage B deployment)
+    returns results as a base64 data: URI, not a hosted URL -- a shortcut
+    from before Supabase Storage was wired up. Storing that directly in
+    tryon_requests.result_image_url balloons every history page load
+    (each encoded PNG is ~1MB of text), so upload it to Storage like
+    every other image in the app and keep just the URL."""
+    if not result_image_url.startswith("data:"):
+        return result_image_url
+    header, _, encoded = result_image_url.partition(",")
+    content_type = header.removeprefix("data:").split(";")[0] or "image/png"
+    file_bytes = base64.b64decode(encoded)
+    return _upload_to_storage(current, file_bytes, "result.png", content_type)
 
 
 @app.get("/")
@@ -715,9 +731,10 @@ def create_tryon_request(
 
     try:
         result = ml_stubs.generate_tryon(tryon.person_image_url, garment_urls, garment_types=garment_types)
+        result_url = _persist_tryon_result(current, result["result_image_url"])
         update_payload = {
             "status": "completed",
-            "result_image_url": result["result_image_url"],
+            "result_image_url": result_url,
             "completed_at": datetime.utcnow().isoformat(),
         }
     except Exception as e:
