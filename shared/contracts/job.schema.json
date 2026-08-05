@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Job",
+  "description": "Event-driven job tracking (RabbitMQ + the `jobs` table). The DB row is the source of truth for status; RabbitMQ messages are transport only and are intentionally minimal -- everything a client needs to know about a job's state comes from GET /api/jobs/{job_id}, not from the queue.",
+  "type": "object",
+  "definitions": {
+    "job": {
+      "description": "The `jobs` table row shape, and the shape of GET /api/jobs/{job_id}'s response.",
+      "type": "object",
+      "properties": {
+        "job_id": { "type": "string", "format": "uuid" },
+        "user_id": { "type": "string", "format": "uuid" },
+        "type": { "type": "string", "enum": ["tryon", "item_process"] },
+        "status": { "type": "string", "enum": ["queued", "processing", "ready", "failed"] },
+        "payload": { "type": "object", "description": "The original message payload -- see tryon_job_message / item_job_message below." },
+        "result": {
+          "type": ["object", "null"],
+          "description": "Null until status is 'ready'. Shape depends on type: for 'tryon', {\"result_image_url\": string} (matches tryon_api.schema.json's response); for 'item_process', {\"type\": string, \"color\": string, \"formality\": string, \"season\": string} (matches wardrobe_item.schema.json's tag fields)."
+        },
+        "error": { "type": ["string", "null"], "description": "Null unless status is 'failed'." },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["job_id", "user_id", "type", "status", "payload", "created_at", "updated_at"],
+      "additionalProperties": false
+    },
+
+    "tryon_job_message": {
+      "description": "Published to the tryon.jobs queue by POST /api/tryon. user_id is not in the original spec for this message but is required in practice: the worker runs with the service-role key (no per-request bearer token, so no RLS to rely on) and must scope every DB write to the right user explicitly.",
+      "type": "object",
+      "properties": {
+        "job_id": { "type": "string", "format": "uuid" },
+        "user_id": { "type": "string", "format": "uuid" },
+        "person_image_url": { "type": "string" },
+        "garment_image_urls": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["job_id", "user_id", "person_image_url", "garment_image_urls"],
+      "additionalProperties": false
+    },
+
+    "item_job_message": {
+      "description": "Published to the item.jobs queue by POST /api/wardrobe/upload. Same user_id addition as tryon_job_message, for the same reason.",
+      "type": "object",
+      "properties": {
+        "job_id": { "type": "string", "format": "uuid" },
+        "user_id": { "type": "string", "format": "uuid" },
+        "item_id": { "type": "string", "format": "uuid" },
+        "image_url": { "type": "string" }
+      },
+      "required": ["job_id", "user_id", "item_id", "image_url"],
+      "additionalProperties": false
+    }
+  }
+}

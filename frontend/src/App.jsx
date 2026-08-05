@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Routes, Route, NavLink, Link, useNavigate, useLocation, Navigate } from 'react-router-dom'
 import { Home, Shirt, MessageCircle, Sparkles, History } from 'lucide-react'
 import LandingPage   from './pages/LandingPage.jsx'
@@ -97,6 +97,8 @@ function ClosetScreen() {
   const { user } = useAuth()
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
+  const itemsRef = useRef(items)
+  useEffect(() => { itemsRef.current = items }, [items])
 
   const refresh = useCallback(() => {
     if (!user) return
@@ -108,6 +110,24 @@ function ClosetScreen() {
   }, [user])
 
   useEffect(() => { refresh() }, [refresh])
+
+  // Event-driven upload: a freshly-uploaded item starts life with
+  // status='processing' (backend/worker.py tags it in the background).
+  // Silently refetch every 3s while any item is still processing, so the
+  // grid flips it to 'ready' without the user having to reload -- one
+  // interval for the whole session, each tick is a free local check unless
+  // something's actually still processing.
+  useEffect(() => {
+    if (!user) return
+    const interval = setInterval(() => {
+      const hasProcessing = itemsRef.current.some((i) => i.status === 'processing')
+      if (!hasProcessing) return
+      getWardrobe()
+        .then(setItems)
+        .catch((err) => console.error('getWardrobe refetch failed:', err))
+    }, 3000)
+    return () => clearInterval(interval)
+  }, [user])
 
   function handleUploaded(newItem) {
     setItems((prev) => [newItem, ...prev])

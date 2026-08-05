@@ -45,9 +45,22 @@ class WardrobeItemUpdate(BaseModel):
     season: Optional[str] = None
 
 
-class WardrobeItemResponse(WardrobeItemBase):
+class WardrobeItemResponse(BaseModel):
+    """Deliberately NOT a WardrobeItemBase subclass: tag fields are required
+    there (POST /api/wardrobe creates a row with already-known tags) but
+    optional here, since an item can now be returned mid-processing
+    (status='processing', worker hasn't tagged it yet -- see
+    docs/jobs-table-migration.sql) by any of the routes that use this model
+    (GET /api/wardrobe, POST /api/wardrobe, POST /api/wardrobe/upload,
+    PATCH /api/wardrobe/{id})."""
     id: str
     user_id: str
+    image_url: str
+    type: Optional[str] = None
+    color: Optional[str] = None
+    formality: Optional[str] = None  # Options: 'casual', 'semi-formal', 'formal'
+    season: Optional[str] = None     # Options: 'summer', 'winter', 'all-season'
+    status: str = "ready"  # 'processing' | 'ready' | 'failed'
     created_at: datetime
     updated_at: datetime
 
@@ -163,6 +176,31 @@ class TryonRequestResponse(BaseModel):
     error_message: Optional[str] = None
     created_at: datetime
     completed_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ── Event-driven jobs (RabbitMQ) ──────────────────────────────────────────
+# See /shared/contracts/job.schema.json for the full contract this mirrors.
+
+class JobQueuedResponse(BaseModel):
+    """Immediate response from POST /api/tryon (and, once converted,
+    POST /api/wardrobe/upload) when SYNC_TRYON is not set -- the actual
+    work happens in the worker, the client polls GET /api/jobs/{job_id}."""
+    job_id: str
+    status: str  # always 'queued' at creation time
+
+
+class JobResponse(BaseModel):
+    job_id: str
+    user_id: str
+    type: str  # 'tryon' | 'item_process'
+    status: str  # 'queued' | 'processing' | 'ready' | 'failed'
+    payload: dict
+    result: Optional[dict] = None
+    error: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -307,15 +307,18 @@ export async function uploadPhoto(file) {
 }
 
 /**
+ * Submit a try-on request. Event-driven: this only kicks the job off --
+ * the actual compositing happens in backend/worker.py, not inline in this
+ * request. Poll getTryOnJob(job_id) for the result.
  * @param {string} personImageUrl   Server-hosted URL (from uploadPhoto)
  * @param {string[]} garmentItemIds Wardrobe item ids to composite
- * @returns {Promise<{result_image_url: string}>}
+ * @returns {Promise<{job_id: string, status: string}>}
  */
 export async function getTryOn(personImageUrl, garmentItemIds) {
   // The backend stores absolute-resolved URLs as image_url on wardrobe items,
   // but expects the raw stored path back; strip the API base if present.
   const stripBase = (url) => url.replace(BASE_URL, '')
-  const res = await request('/api/tryon', {
+  return request('/api/tryon', {
     method: 'POST',
     body: {
       person_image_url: stripBase(personImageUrl),
@@ -323,7 +326,19 @@ export async function getTryOn(personImageUrl, garmentItemIds) {
     },
     auth: true,
   })
-  return { ...res, result_image_url: resolveImageUrl(res.result_image_url) }
+}
+
+/**
+ * Poll one job's status/result/error (GET /api/jobs/{job_id}).
+ * @param {string} jobId
+ * @returns {Promise<{job_id, status: 'queued'|'processing'|'ready'|'failed', result: object|null, error: string|null}>}
+ */
+export async function getTryOnJob(jobId) {
+  const job = await request(`/api/jobs/${jobId}`, { auth: true })
+  if (job.result?.result_image_url) {
+    job.result = { ...job.result, result_image_url: resolveImageUrl(job.result.result_image_url) }
+  }
+  return job
 }
 
 /**
