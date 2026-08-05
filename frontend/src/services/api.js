@@ -113,14 +113,51 @@ export async function deleteItem(itemId) {
 
 /**
  * @param {string} occasion
+ * @param {string} [sessionId] Attach this recommendation to an existing chat session.
  * @returns {Promise<{occasion, outfit: {top,bottom,shoes,accessory}, reasoning, recommendation_id}>}
  */
-export async function getRecommendation(occasion) {
+export async function getRecommendation(occasion, sessionId) {
   return request('/api/chat/recommend', {
     method: 'POST',
-    body: { occasion },
+    body: { occasion, session_id: sessionId },
     auth: true,
   })
+}
+
+// ── Chat history ─────────────────────────────────────────────────────────────
+
+/** Start a new stylist chat session. @returns {Promise<{id, user_id, started_at, ended_at, messages}>} */
+export async function createChatSession() {
+  return request('/api/chat/session', { method: 'POST', auth: true })
+}
+
+/** Log one message (user or assistant) into an existing chat session. */
+export async function postChatMessage(sessionId, sender, message) {
+  return request(`/api/chat/message?session_id=${encodeURIComponent(sessionId)}`, {
+    method: 'POST',
+    body: { sender, message },
+    auth: true,
+  })
+}
+
+/**
+ * Fetch chat history (most recent session first), each with a preview
+ * (first user message) and message count -- not the full transcript.
+ * @param {{ limit?: number, offset?: number }} [opts]
+ * @returns {Promise<{items: Array, total: number, limit: number, offset: number}>}
+ */
+export async function getChatSessions({ limit = 20, offset = 0 } = {}) {
+  return request(`/api/chat/sessions?limit=${limit}&offset=${offset}`, { auth: true })
+}
+
+/** Fetch one chat session's full message list, oldest first. */
+export async function getChatSession(sessionId) {
+  return request(`/api/chat/session/${sessionId}`, { auth: true })
+}
+
+/** Permanently delete a chat session and its messages. */
+export async function deleteChatSession(sessionId) {
+  return request(`/api/chat/session/${sessionId}`, { method: 'DELETE', auth: true })
 }
 
 // ── Virtual Try-On ───────────────────────────────────────────────────────────

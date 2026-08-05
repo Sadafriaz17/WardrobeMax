@@ -106,6 +106,25 @@ class ChatSessionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ChatSessionListItem(BaseModel):
+    """One entry in the chat history list -- a session summary, not its
+    full message list (that's fetched separately, on demand, via
+    GET /api/chat/session/{id})."""
+    id: str
+    started_at: datetime
+    ended_at: Optional[datetime] = None
+    preview: Optional[str] = None  # first user message (the occasion asked), if any
+    message_count: int
+
+
+class ChatSessionListResponse(BaseModel):
+    """Paginated list of chat sessions, most recent first."""
+    items: List[ChatSessionListItem]
+    total: int
+    limit: int
+    offset: int
+
+
 class TryonRequestCreate(BaseModel):
     person_image_url: str
     wardrobe_item_ids: List[str] = []

@@ -1,3 +1,4 @@
+import base64
 import mimetypes
 import os
 import uuid
@@ -47,6 +48,21 @@ def _upload_to_storage(current: auth_utils.CurrentUser, file_bytes: bytes, filen
             detail=f"Failed to upload image to Supabase Storage: {e}",
         )
     return current.db.storage.from_(_STORAGE_BUCKET).get_public_url(path)
+
+
+def _persist_tryon_result(current: auth_utils.CurrentUser, result_image_url: str) -> str:
+    """ml/tryon (both the Stage A stub and the live Modal Stage B deployment)
+    returns results as a base64 data: URI, not a hosted URL -- a shortcut
+    from before Supabase Storage was wired up. Storing that directly in
+    tryon_requests.result_image_url balloons every history page load (each
+    encoded PNG is ~1MB of text), so upload it to Storage like every other
+    image in the app and keep just the URL."""
+    if not result_image_url.startswith("data:"):
+        return result_image_url
+    header, _, encoded = result_image_url.partition(",")
+    content_type = header.removeprefix("data:").split(";")[0] or "image/png"
+    file_bytes = base64.b64decode(encoded)
+    return _upload_to_storage(current, file_bytes, "result.png", content_type)
 
 
 @app.get("/")
@@ -266,6 +282,78 @@ def post_chat_message(
     return res.data[0]
 
 
+@app.get("/api/chat/sessions", response_model=schemas.ChatSessionListResponse)
+def list_chat_sessions(
+    limit: int = 20,
+    offset: int = 0,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """
+    List the authenticated user's chat history, most recent session first.
+    Each entry is a summary (id, dates, a preview from the first user
+    message, message count) -- fetch a session's full messages via
+    GET /api/chat/session/{id} once the user actually opens it.
+    """
+    limit = max(1, min(limit, 100))
+    offset = max(0, offset)
+
+    res = (
+        current.db.table("chat_sessions")
+        .select("*, chat_messages(sender, message, created_at)")
+        .order("started_at", desc=True)
+        .range(offset, offset + limit - 1)
+        .execute()
+    )
+    count_res = current.db.table("chat_sessions").select("id", count="exact").execute()
+
+    items = []
+    for session in res.data:
+        msgs = sorted(session.get("chat_messages") or [], key=lambda m: m["created_at"])
+        preview = next((m["message"] for m in msgs if m["sender"] == "user"), None)
+        items.append(
+            schemas.ChatSessionListItem(
+                id=session["id"],
+                started_at=session["started_at"],
+                ended_at=session.get("ended_at"),
+                preview=preview,
+                message_count=len(msgs),
+            )
+        )
+
+    return schemas.ChatSessionListResponse(items=items, total=count_res.count, limit=limit, offset=offset)
+
+
+@app.get("/api/chat/session/{session_id}", response_model=schemas.ChatSessionResponse)
+def get_chat_session(
+    session_id: str,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """Fetch one chat session with its full message list, oldest first."""
+    res = (
+        current.db.table("chat_sessions")
+        .select("*, messages:chat_messages(*)")
+        .eq("id", session_id)
+        .execute()
+    )
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+    session = res.data[0]
+    session["messages"] = sorted(session.get("messages") or [], key=lambda m: m["created_at"])
+    return session
+
+
+@app.delete("/api/chat/session/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_chat_session(
+    session_id: str,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """Delete a chat session (cascades to its messages -- RLS scopes this to the caller's own sessions)."""
+    res = current.db.table("chat_sessions").delete().eq("id", session_id).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+    return None
+
+
 @app.post("/api/chat/recommend", response_model=schemas.RecommendResponse, status_code=status.HTTP_201_CREATED)
 def get_outfit_recommendation(
     payload: schemas.RecommendRequest,
@@ -438,9 +526,10 @@ def create_tryon_request(
 
     try:
         result = ml_stubs.generate_tryon(tryon.person_image_url, garment_urls, garment_types=garment_types)
+        result_url = _persist_tryon_result(current, result["result_image_url"])
         update_payload = {
             "status": "completed",
-            "result_image_url": result["result_image_url"],
+            "result_image_url": result_url,
             "completed_at": datetime.utcnow().isoformat(),
         }
     except Exception as e:
