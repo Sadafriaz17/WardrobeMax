@@ -2,13 +2,33 @@
  * ChatScreen.jsx — Stylist screen
  *
  * Chat interface for occasion-based outfit recommendations, backed by the
- * real POST /api/chat/recommend endpoint.
+ * real POST /api/chat/recommend/stream endpoint (SSE streaming).
+ *
  * Flow:
  *   1. Mount → load wardrobe items (getWardrobe) for ID resolution
  *   2. Empty state: intro card + example occasion pills
- *   3. User types / taps example → push user message → getRecommendation(occasion, userId)
- *   4. Bot reply: reasoning text + outfit thumbnail row (resolved from wardrobe)
+ *   3. User types / taps example → push user message → getRecommendationStream()
+ *   4. Bot reply streams in word-by-word (ChatGPT-style), then the outfit
+ *      thumbnails appear once the LLM finishes.
  *   5. "✨ Visualize on me" → navigate('/try-on', { state: { garmentItemIds, garmentUrls } })
+ *   6. "🔄 Regenerate" → requests a genuinely different outfit (server-side
+ *      duplicate guard ensures it's not a repeat).
+ *   7. Color palette picker → the user can choose a palette derived from
+ *      their actual wardrobe; the chosen palette becomes a hard constraint
+ *      on every subsequent outfit (including regenerations) until changed.
+ *
+ * Conversation memory:
+ *   • In-memory state tracks conversationHistory (user + assistant turns)
+ *     and previouslyRecommendedOutfits (structured outfit dicts) so the LLM
+ *     can maintain context, avoid duplicates, and generate genuinely different
+ *     outfits when the user asks for alternatives.
+ *   • The backend also persists per-session state (preferences, outfit
+ *     history, palette) on the chat_sessions row, so reloading a session
+ *     restores full context.
+ *   • Alternative-request detection: phrases like "another option", "I don't
+ *     like this", "something different" are recognized so the original
+ *     occasion is preserved and the LLM is explicitly told to generate a
+ *     different combination.
  *
  * Chat history:
  *   • A "History" button opens a panel listing past chat sessions
@@ -22,11 +42,12 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MessageCircle, Send, Sparkles, History, Plus, X } from 'lucide-react'
+import { MessageCircle, Send, Sparkles, History, Plus, X, RefreshCw, Palette } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import {
-  getWardrobe, getRecommendation, startChatSession, endChatSession,
+  getWardrobe, getRecommendationStream, startChatSession, endChatSession,
   getChatSessions, getChatSessionMessages,
+  getColorPalettes, selectColorPalette, clearColorPalette,
 } from '../services/api.js'
 import { useAuth } from '../context/AuthContext.jsx'
 
@@ -38,6 +59,74 @@ const EXAMPLE_OCCASIONS = [
   'Board meeting',
   'Casual brunch',
 ]
+
+// ── Phrases that signal the user wants an alternative outfit ──────────────────
+const ALTERNATIVE_PATTERNS = [
+  /another\s+outfit/i,
+  /another\s+option/i,
+  /another\s+recommendation/i,
+  /another\s+combination/i,
+  /different\s+outfit/i,
+  /different\s+option/i,
+  /different\s+combination/i,
+  /something\s+different/i,
+  /i\s+don'?t\s+like\s+this/i,
+  /i\s+don'?t\s+like\s+it/i,
+  /not\s+this\s+one/i,
+  /try\s+again/i,
+  /try\s+something\s+else/i,
+  /give\s+me\s+something\s+different/i,
+  /show\s+me\s+another/i,
+  /one\s+more/i,
+  /regenerate/i,
+  /redo/i,
+]
+
+// ── Color words for detecting an explicit color preference in a message ──────
+const COLOR_WORDS = [
+  'black', 'white', 'off-white', 'cream', 'beige', 'tan', 'camel', 'sand',
+  'charcoal', 'gray', 'grey', 'silver', 'navy', 'blue', 'denim', 'baby blue',
+  'teal', 'cyan', 'brown', 'olive', 'green', 'forest', 'sage', 'emerald',
+  'mint', 'red', 'maroon', 'burgundy', 'coral', 'orange', 'rust', 'pink',
+  'rose', 'purple', 'lavender', 'yellow', 'mustard', 'gold', 'peach',
+]
+
+/**
+ * Detect whether the user's message is a request for an alternative outfit.
+ * Returns true if the message matches any of the alternative patterns.
+ */
+function isAlternativeRequest(text) {
+  return ALTERNATIVE_PATTERNS.some((pattern) => pattern.test(text))
+}
+
+/**
+ * Extract the original occasion from the conversation history.
+ * Looks for the first user message that isn't an alternative request.
+ */
+function extractOriginalOccasion(conversationHistory) {
+  if (!conversationHistory || conversationHistory.length === 0) return null
+  for (const msg of conversationHistory) {
+    if (msg.role === 'user' && !isAlternativeRequest(msg.content)) {
+      return msg.content
+    }
+  }
+  return null
+}
+
+/**
+ * Detect an explicit color preference in the user's message ("in blue",
+ * "something black"). Returns the color word or null.
+ */
+function extractColorPreference(text) {
+  if (!text) return null
+  const lower = text.toLowerCase()
+  for (const color of COLOR_WORDS) {
+    // Match as a standalone word (not substring) so "blueprint" isn't caught.
+    const re = new RegExp(`\\b${color.replace(/-/g, '\\-')}\\b`, 'i')
+    if (re.test(lower)) return color
+  }
+  return null
+}
 
 // ── Typing indicator bubble ───────────────────────────────────────────────────
 function TypingIndicator() {
@@ -65,9 +154,8 @@ function TypingIndicator() {
   )
 }
 
-// ── Bot message — reasoning + outfit strip ────────────────────────────────────
-function BotMessage({ reply, wardrobeItems, onVisualize }) {
-  // Resolve outfit item IDs to actual wardrobe objects
+// ── Bot message — streaming reasoning + outfit strip + regenerate ────────────
+function BotMessage({ reply, wardrobeItems, onVisualize, onRegenerate, streaming, canRegenerate }) {
   const { outfit, reasoning } = reply
   const outfitItems = Object.values(outfit)
     .filter(Boolean)
@@ -78,7 +166,7 @@ function BotMessage({ reply, wardrobeItems, onVisualize }) {
     <div className="bubble-wrapper">
       <div className="bot-avatar" aria-hidden="true">W</div>
       <div className="bubble bubble-bot">
-        <p className="bot-reasoning">{reasoning}</p>
+        <p className={`bot-reasoning${streaming ? ' streaming' : ''}`}>{reasoning}</p>
 
         {outfitItems.length > 0 && (
           <div className="outfit-row" role="list" aria-label="Recommended outfit">
@@ -96,15 +184,29 @@ function BotMessage({ reply, wardrobeItems, onVisualize }) {
         )}
 
         {outfitItems.length > 0 && (
-          <button
-            className="visualize-btn"
-            onClick={() => onVisualize(outfitItems)}
-            id="visualize-btn"
-            aria-label="Visualize this outfit on your own photo"
-          >
-            <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
-            Visualize on me
-          </button>
+          <div className="bot-actions">
+            <button
+              className="visualize-btn"
+              onClick={() => onVisualize(outfitItems)}
+              id="visualize-btn"
+              aria-label="Visualize this outfit on your own photo"
+            >
+              <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
+              Visualize on me
+            </button>
+            {canRegenerate && !streaming && (
+              <button
+                className="regenerate-btn"
+                onClick={onRegenerate}
+                id="regenerate-btn"
+                aria-label="Show me a different outfit"
+                title="Show me a different outfit"
+              >
+                <RefreshCw size={13} strokeWidth={2} aria-hidden="true" />
+                Regenerate
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
@@ -119,6 +221,70 @@ function BotTextMessage({ text }) {
       <div className="bubble bubble-bot">
         <p className="bot-reasoning">{text}</p>
       </div>
+    </div>
+  )
+}
+
+// ── Color palette picker (selectable swatch chips) ───────────────────────────
+function PalettePicker({ palettes, onSelect, onSkip, selectedPaletteId, loading }) {
+  if (loading) {
+    return (
+      <div className="palette-picker" aria-live="polite">
+        <div className="palette-picker-title">Analyzing your wardrobe colors…</div>
+        <div style={{ padding: 'var(--sp-sm) 0', textAlign: 'center' }}>
+          <span className="spinner spinner-camel" aria-label="Loading palettes" />
+        </div>
+      </div>
+    )
+  }
+
+  if (!palettes || palettes.length === 0) {
+    return (
+      <div className="palette-picker" aria-live="polite">
+        <div className="palette-picker-title">No color palettes found in your wardrobe yet.</div>
+        <p style={{ fontSize: 13, color: 'var(--ink-3)', margin: '4px 0 8px' }}>
+          Add a few items with colors and I can suggest palettes.
+        </p>
+        <button className="chip" onClick={onSkip} aria-label="Skip palette selection">
+          Skip for now
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="palette-picker" aria-live="polite">
+      <div className="palette-picker-title">
+        <Palette size={14} strokeWidth={2} aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 4 }} />
+        Pick a color palette from your wardrobe
+      </div>
+      <div className="palette-chips" role="group" aria-label="Color palettes">
+        {palettes.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className={`palette-chip${selectedPaletteId === p.id ? ' selected' : ''}`}
+            onClick={() => onSelect(p)}
+            aria-label={`Select ${p.name} palette`}
+            aria-pressed={selectedPaletteId === p.id}
+          >
+            <span className="palette-swatches" aria-hidden="true">
+              {p.colors.map((hex, i) => (
+                <span
+                  key={i}
+                  className="palette-swatch"
+                  style={{ background: hex }}
+                  title={p.color_names?.[i] || hex}
+                />
+              ))}
+            </span>
+            <span className="palette-chip-name">{p.name}</span>
+          </button>
+        ))}
+      </div>
+      <button className="chip" onClick={onSkip} aria-label="Skip palette selection">
+        Skip for now
+      </button>
     </div>
   )
 }
@@ -179,6 +345,26 @@ export default function ChatScreen() {
   const [loading, setLoading] = useState(false)
   const [sessionId, setSessionId] = useState(null)
 
+  // Conversation memory — passed to the LLM so it can maintain context,
+  // avoid duplicates, and generate different outfits on request.
+  const [conversationHistory, setConversationHistory] = useState([])
+  const [previouslyRecommendedOutfits, setPreviouslyRecommendedOutfits] = useState([])
+
+  // Streaming state — the bot message currently being streamed.
+  const [streamingReasoning, setStreamingReasoning] = useState('')
+  const [streamingOutfit, setStreamingOutfit] = useState(null)
+
+  // Color palette state (§5)
+  const [palettes, setPalettes] = useState([])
+  const [paletteLoading, setPaletteLoading] = useState(false)
+  const [showPalettePicker, setShowPalettePicker] = useState(false)
+  const [selectedPalette, setSelectedPalette] = useState(null) // {id, name, colors, color_names}
+  // Holds the occasion text while the palette picker is shown, so the actual
+  // streaming call happens only after the user picks/skips a palette.
+  const [pendingOccasion, setPendingOccasion] = useState(null)
+  const [pendingIsRegenerate, setPendingIsRegenerate] = useState(false)
+  const [pendingColorPreference, setPendingColorPreference] = useState(null)
+
   // Chat history panel state
   const [showHistory, setShowHistory] = useState(false)
   const [historySessions, setHistorySessions] = useState([])
@@ -213,7 +399,7 @@ export default function ChatScreen() {
   // Scroll to newest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, loading])
+  }, [messages, loading, streamingReasoning])
 
   function handleVisualize(outfitItems) {
     navigate('/try-on', {
@@ -257,6 +443,18 @@ export default function ChatScreen() {
       )
       setMessages(converted)
       setSessionId(sessId)
+      // Rebuild conversation history from the loaded messages so the LLM
+      // has context for any follow-up messages in this session.
+      const history = msgs.map((m) => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        content: m.message,
+      }))
+      setConversationHistory(history)
+      setPreviouslyRecommendedOutfits([])
+      setStreamingReasoning('')
+      setStreamingOutfit(null)
+      setShowPalettePicker(false)
+      setSelectedPalette(null)
     } catch (err) {
       console.error('getChatSessionMessages failed:', err)
       setMessages([])
@@ -272,6 +470,13 @@ export default function ChatScreen() {
     setShowHistory(false)
     setMessages([])
     setSessionId(null)
+    setConversationHistory([])
+    setPreviouslyRecommendedOutfits([])
+    setStreamingReasoning('')
+    setStreamingOutfit(null)
+    setShowPalettePicker(false)
+    setSelectedPalette(null)
+    setPalettes([])
     try {
       const sess = await startChatSession()
       setSessionId(sess.id)
@@ -280,35 +485,277 @@ export default function ChatScreen() {
     }
   }
 
-  async function sendMessage(text) {
-    const trimmed = text.trim()
-    if (!trimmed || loading || !user) return
+  // ── Color palette helpers (§5) ─────────────────────────────────────────────
+  async function loadPalettes() {
+    setPaletteLoading(true)
+    try {
+      const res = await getColorPalettes({ sessionId })
+      setPalettes(res.palettes || [])
+      setShowPalettePicker(true)
+    } catch (err) {
+      console.error('getColorPalettes failed:', err)
+      setPalettes([])
+      setShowPalettePicker(false)
+    } finally {
+      setPaletteLoading(false)
+    }
+  }
 
-    // Push user message
-    const userMsg = { id: Date.now(), role: 'user', text: trimmed }
+  // After the user picks a palette, persist it and stream the pending outfit.
+  async function handlePaletteSelect(palette) {
+    setSelectedPalette(palette)
+    setShowPalettePicker(false)
+    try {
+      await selectColorPalette(palette.id, { sessionId })
+    } catch (err) {
+      console.error('selectColorPalette failed:', err)
+    }
+    // Now that a palette is chosen, generate the outfit for the pending occasion.
+    if (pendingOccasion) {
+      const occ = pendingOccasion
+      const regen = pendingIsRegenerate
+      const colorPref = pendingColorPreference
+      setPendingOccasion(null)
+      setPendingIsRegenerate(false)
+      setPendingColorPreference(null)
+      await streamOccasion(occ, { isRegenerate: regen, colorPreference: colorPref })
+    }
+  }
+
+  // User skipped the palette step — stream the pending outfit without a palette.
+  async function handlePaletteSkip() {
+    setShowPalettePicker(false)
+    if (pendingOccasion) {
+      const occ = pendingOccasion
+      const regen = pendingIsRegenerate
+      const colorPref = pendingColorPreference
+      setPendingOccasion(null)
+      setPendingIsRegenerate(false)
+      setPendingColorPreference(null)
+      await streamOccasion(occ, { isRegenerate: regen, colorPreference: colorPref })
+    }
+  }
+
+  async function handleClearPalette() {
+    setSelectedPalette(null)
+    try {
+      await clearColorPalette({ sessionId })
+    } catch (err) {
+      console.error('clearColorPalette failed:', err)
+    }
+  }
+
+  /**
+   * Actually stream an outfit recommendation for the given occasion.
+   * This is the core streaming call — it pushes a placeholder bot message,
+   * consumes the SSE stream, and updates the message as chunks arrive.
+   *
+   * @param {string} occasion
+   * @param {{ isRegenerate?: boolean, colorPreference?: string|null }} [opts]
+   */
+  async function streamOccasion(occasion, { isRegenerate = false, colorPreference = null } = {}) {
+    if (!occasion || loading || !user) return
+
+    // Push user message (the occasion text the user actually typed).
+    const userMsg = { id: Date.now(), role: 'user', text: occasion }
     setMessages((prev) => [...prev, userMsg])
     setInput('')
     setLoading(true)
+    setStreamingReasoning('')
+    setStreamingOutfit(null)
+
+    // Add user message to conversation history for the LLM.
+    setConversationHistory((prev) => [...prev, { role: 'user', content: occasion }])
+
+    // Build the payload for the streaming endpoint.
+    const streamOpts = {
+      sessionId,
+      conversationHistory: [...conversationHistory, { role: 'user', content: occasion }],
+      previouslyRecommendedOutfits,
+      isRegenerate,
+      colorPreference,
+    }
+
+    // Add a placeholder bot message that will be updated as chunks arrive.
+    const botMsgId = Date.now() + 1
+    const botMsg = {
+      id: botMsgId,
+      role: 'bot',
+      reply: {
+        occasion,
+        outfit: { top: null, bottom: null, shoes: null, accessory: null },
+        reasoning: '',
+        recommendation_id: null,
+      },
+      streaming: true,
+    }
+    setMessages((prev) => [...prev, botMsg])
 
     try {
-      const reply = await getRecommendation(trimmed, { sessionId })
-      const botMsg = { id: Date.now() + 1, role: 'bot', reply }
-      setMessages((prev) => [...prev, botMsg])
-    } catch (err) {
-      console.error('getRecommendation failed:', err)
-      const errMsg = {
-        id: Date.now() + 1,
-        role: 'bot',
-        reply: {
-          occasion: trimmed,
-          outfit: { top: null, bottom: null, shoes: null, accessory: null },
-          reasoning: "Sorry, I couldn't generate a recommendation right now. Please try again.",
-        },
+      let finalResult = null
+
+      await getRecommendationStream(occasion, streamOpts, (chunk) => {
+        if (chunk.type === 'reasoning') {
+          setStreamingReasoning(chunk.content)
+          // Update the bot message's reasoning in real-time.
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === botMsgId
+                ? { ...m, reply: { ...m.reply, reasoning: chunk.content } }
+                : m
+            )
+          )
+        } else if (chunk.type === 'outfit') {
+          setStreamingOutfit(chunk.outfit)
+          // Update the bot message's outfit.
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === botMsgId
+                ? { ...m, reply: { ...m.reply, outfit: chunk.outfit } }
+                : m
+            )
+          )
+        } else if (chunk.type === 'done') {
+          finalResult = chunk.result
+          // Update the bot message with the final result.
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === botMsgId
+                ? {
+                    ...m,
+                    reply: {
+                      occasion: chunk.result.occasion,
+                      outfit: chunk.result.outfit,
+                      reasoning: chunk.result.reasoning,
+                      recommendation_id: chunk.result.recommendation_id,
+                    },
+                    streaming: false,
+                  }
+                : m
+            )
+          )
+        } else if (chunk.type === 'error') {
+          // Handle error chunk.
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === botMsgId
+                ? {
+                    ...m,
+                    reply: {
+                      occasion,
+                      outfit: { top: null, bottom: null, shoes: null, accessory: null },
+                      reasoning: `Sorry, I couldn't generate a recommendation right now. ${chunk.error}`,
+                      recommendation_id: null,
+                    },
+                    streaming: false,
+                  }
+                : m
+            )
+          )
+        }
+      })
+
+      // After streaming completes, update conversation memory.
+      if (finalResult) {
+        setConversationHistory((prev) => [
+          ...prev,
+          { role: 'assistant', content: finalResult.reasoning },
+        ])
+        setPreviouslyRecommendedOutfits((prev) => [...prev, finalResult.outfit])
       }
-      setMessages((prev) => [...prev, errMsg])
+    } catch (err) {
+      console.error('getRecommendationStream failed:', err)
+      // Replace the streaming bot message with an error message + retry affordance.
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === botMsgId
+            ? {
+                ...m,
+                reply: {
+                  occasion,
+                  outfit: { top: null, bottom: null, shoes: null, accessory: null },
+                  reasoning: "Sorry, I couldn't generate a recommendation right now. Please try again.",
+                  recommendation_id: null,
+                },
+                streaming: false,
+              }
+            : m
+        )
+      )
     } finally {
       setLoading(false)
+      setStreamingReasoning('')
+      setStreamingOutfit(null)
     }
+  }
+
+  /**
+   * Send a message to the stylist.
+   *
+   * For a brand-new occasion (no color preference stated, not a regenerate,
+   * and no palette already selected), we first show the color palette picker
+   * (§5) so the user can constrain the outfit to a palette derived from their
+   * actual wardrobe. Once they pick/skip, the actual streaming call happens.
+   *
+   * If the user already stated a color, is regenerating, or has a palette
+   * selected, we stream the outfit immediately.
+   *
+   * @param {string} text
+   * @param {{ isRegenerate?: boolean }} [opts] — isRegenerate is true when
+   *   triggered by the "🔄 Regenerate" button (unambiguous intent).
+   */
+  async function sendMessage(text, { isRegenerate = false } = {}) {
+    const trimmed = text.trim()
+    if (!trimmed || loading || !user) return
+
+    // Detect if this is an alternative request (e.g. "another option").
+    const isAlternative = isRegenerate || isAlternativeRequest(trimmed)
+
+    // Detect an explicit color preference in the message ("in blue").
+    const colorPreference = extractColorPreference(trimmed)
+
+    // Determine the occasion to send to the LLM. If the user is asking for
+    // an alternative, use the original occasion from the conversation
+    // history so the LLM knows what occasion to generate a different outfit
+    // for.
+    const originalOccasion = extractOriginalOccasion(conversationHistory)
+    const effectiveOccasion = isAlternative && originalOccasion
+      ? originalOccasion
+      : trimmed
+
+    // Clear the input immediately (the user bubble is pushed by streamOccasion).
+    setInput('')
+
+    // §5 palette step: for a brand-new occasion with no color preference and
+    // no palette already selected, offer the palette picker first.
+    const shouldOfferPalette =
+      !isAlternative &&
+      !colorPreference &&
+      !selectedPalette &&
+      !showPalettePicker
+
+    if (shouldOfferPalette) {
+      // Store the pending occasion so the stream fires after pick/skip.
+      setPendingOccasion(effectiveOccasion)
+      setPendingIsRegenerate(isRegenerate)
+      setPendingColorPreference(colorPreference)
+      await loadPalettes()
+      return
+    }
+
+    // Otherwise stream immediately (streamOccasion pushes the user bubble).
+    await streamOccasion(effectiveOccasion, { isRegenerate, colorPreference })
+  }
+
+  // ── "🔄 Regenerate" handler — unambiguous alternative request ──────────────
+  function handleRegenerate() {
+    if (loading) return
+    // Use the last user message's occasion (or the accumulated preference)
+    // as the effective occasion; the server-side duplicate guard ensures a
+    // genuinely different outfit.
+    const lastUserMsg = [...conversationHistory].reverse().find((m) => m.role === 'user')
+    const occasion = lastUserMsg ? lastUserMsg.content : 'another option'
+    sendMessage(occasion, { isRegenerate: true })
   }
 
   function handleSubmit(e) {
@@ -342,6 +789,19 @@ export default function ChatScreen() {
           <Plus size={16} strokeWidth={2} aria-hidden="true" />
           New chat
         </button>
+        {selectedPalette && (
+          <button
+            type="button"
+            className="chat-header-btn"
+            id="chat-palette-clear-btn"
+            onClick={handleClearPalette}
+            aria-label="Clear selected color palette"
+            title={`Palette: ${selectedPalette.name} — click to clear`}
+          >
+            <Palette size={16} strokeWidth={2} aria-hidden="true" />
+            {selectedPalette.name}
+          </button>
+        )}
       </div>
 
       {/* ── Message area ──────────────────────────────────────────────── */}
@@ -366,6 +826,9 @@ export default function ChatScreen() {
               reply={msg.reply}
               wardrobeItems={wardrobeItems}
               onVisualize={handleVisualize}
+              onRegenerate={handleRegenerate}
+              streaming={msg.streaming}
+              canRegenerate={!loading}
             />
           ) : (
             <BotTextMessage key={msg.id} text={msg.text} />
@@ -373,6 +836,24 @@ export default function ChatScreen() {
         )}
 
         {loading && <TypingIndicator />}
+
+        {/* Color palette picker — shown after the user states occasion/weather
+            but before generating, unless they already specified a color. */}
+        {showPalettePicker && !loading && (
+          <div className="bubble-wrapper">
+            <div className="bot-avatar" aria-hidden="true">W</div>
+            <div className="bubble bubble-bot">
+              <PalettePicker
+                palettes={palettes}
+                onSelect={handlePaletteSelect}
+                onSkip={handlePaletteSkip}
+                selectedPaletteId={selectedPalette?.id}
+                loading={paletteLoading}
+              />
+            </div>
+          </div>
+        )}
+
         <div ref={messagesEndRef} />
       </div>
 

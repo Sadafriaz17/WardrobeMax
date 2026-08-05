@@ -858,6 +858,62 @@ input, textarea {
   margin-bottom: var(--sp-sm);
 }
 
+/* Streaming cursor effect — a blinking block at the end of streamed text */
+.bot-reasoning.streaming::after {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 1.2em;
+  background: var(--ink-2);
+  margin-left: 2px;
+  animation: blink 1s step-end infinite;
+  vertical-align: bottom;
+}
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+/* Structured outfit labels (Top, Bottom, Shoes, Accessories) */
+.outfit-labels {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: var(--sp-sm) 0;
+}
+.outfit-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.outfit-label .label-name {
+  font-weight: 700;
+  color: var(--ink);
+  min-width: 80px;
+  text-transform: capitalize;
+}
+.outfit-label .label-value {
+  color: var(--ink-2);
+  flex: 1;
+}
+
+/* "Why it works" callout */
+.why-it-works {
+  margin-top: var(--sp-sm);
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-radius: var(--r-bubble);
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.why-it-works::before {
+  content: "Why it works: ";
+  font-weight: 700;
+  color: var(--ink);
+}
+
 /* Outfit thumbnails in bot reply */
 .outfit-row {
   display: flex;
@@ -899,6 +955,77 @@ input, textarea {
   transition: opacity 0.18s, transform 0.18s var(--ease-out);
 }
 .visualize-btn:hover { opacity: 0.85; transform: translateY(-1px); }
+
+/* Bot action buttons (Visualize + Regenerate) */
+.bot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-sm);
+  margin-top: var(--sp-sm);
+}
+.regenerate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  border: 1.5px solid var(--bg-3);
+  transition: opacity 0.18s, transform 0.18s var(--ease-out);
+}
+.regenerate-btn:hover { opacity: 0.85; transform: translateY(-1px); }
+
+/* Color palette picker (§5) */
+.palette-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+.palette-picker-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.palette-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-sm);
+}
+.palette-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--bg-3);
+  cursor: pointer;
+  transition: border-color 0.18s, transform 0.18s var(--ease-out);
+}
+.palette-chip:hover { border-color: var(--green); transform: translateY(-1px); }
+.palette-chip.selected {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+.palette-swatches {
+  display: flex;
+  gap: 3px;
+}
+.palette-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(20, 20, 20, 0.12);
+}
+.palette-chip-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
 
 /* Chat input bar */
 .chat-input-bar {
