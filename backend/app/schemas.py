@@ -106,12 +106,25 @@ class ChatSessionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ChatMessageOutfitItem(BaseModel):
+    """A single garment in a recommendation's outfit (for chat history view)."""
+    wardrobe_item_id: str
+    image_url: str
+    label: str  # the wardrobe item's `type`, e.g. "shirt", "trousers"
+
+
 class ChatMessageItem(BaseModel):
-    """A single chat message in a session's thread (history view)."""
+    """A single chat message in a session's thread (history view).
+
+    For assistant messages that have a corresponding stylist_recommendation,
+    `outfit` contains the recommended garment items (image + label) so the
+    history view can render the outfit thumbnails alongside the reasoning.
+    """
     id: int
     sender: str  # Options: 'user', 'assistant'
     message: str
     created_at: datetime
+    outfit: Optional[List[ChatMessageOutfitItem]] = None
 
 
 class ChatSessionSummary(BaseModel):

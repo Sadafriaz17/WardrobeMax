@@ -316,6 +316,27 @@ def end_chat_session(
     return {**res.data[0], "messages": []}
 
 
+@app.delete("/api/chat/session/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_chat_session(
+    session_id: str,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """
+    Delete a chat session by its UUID. chat_messages and stylist_recommendations
+    reference chat_sessions with ON DELETE CASCADE in the Supabase schema, so
+    the database cleans up child rows automatically.
+
+    REST DELETE is idempotent: deleting a row that's already gone (or that
+    RLS hides from this user) is a no-op returning 204, not a 404.
+    """
+    try:
+        current.db.table("chat_sessions").delete().eq("id", session_id).execute()
+    except Exception:
+        # Row doesn't exist, is already deleted, or is hidden by RLS -> no-op.
+        pass
+    return None
+
+
 @app.get("/api/chat/sessions", response_model=schemas.ChatSessionsResponse)
 def get_chat_sessions(
     limit: int = 20,
@@ -384,6 +405,20 @@ def get_chat_session_messages(
     rows -- we surface that as a 404 so callers can't probe other users'
     sessions.
     """
+    # First verify the session exists and belongs to this user (RLS scopes
+    # chat_sessions to the caller's own rows, so a foreign/nonexistent id
+    # returns zero rows -> 404). This is separate from the messages query
+    # because a valid session with zero messages should return [], not 404.
+    sess_res = (
+        current.db.table("chat_sessions")
+        .select("id")
+        .eq("id", session_id)
+        .execute()
+    )
+    if not sess_res.data:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+
+    # Session exists — fetch its messages (empty list if none yet).
     res = (
         current.db.table("chat_messages")
         .select("*")
@@ -391,10 +426,58 @@ def get_chat_session_messages(
         .order("created_at", desc=False)
         .execute()
     )
-    if not res.data:
-        # Either the session doesn't exist, or it isn't ours (RLS hid it).
-        raise HTTPException(status_code=404, detail="Chat session not found")
-    return res.data
+
+    # For assistant messages, look up the corresponding stylist_recommendation
+    # and its recommendation_items (joined to wardrobe_items) so the history
+    # view can render the outfit thumbnails alongside the reasoning text.
+    # We batch this: one query for all recommendations in this session, then
+    # one query for all their items — avoids N+1 per message.
+    recs_by_session = {}
+    if res.data:
+        rec_res = (
+            current.db.table("stylist_recommendations")
+            .select("id, reasoning")
+            .eq("session_id", session_id)
+            .execute()
+        )
+        # Match recommendations to assistant messages by reasoning text (the
+        # assistant message stores the same reasoning string).
+        rec_by_reasoning = {r["reasoning"]: r["id"] for r in rec_res.data}
+        if rec_by_reasoning:
+            rec_ids = list(rec_by_reasoning.values())
+            ri_res = (
+                current.db.table("recommendation_items")
+                .select("recommendation_id, wardrobe_item_id, wardrobe_item:wardrobe_items(image_url, type)")
+                .in_("recommendation_id", rec_ids)
+                .execute()
+            )
+            for row in ri_res.data:
+                wi = row.get("wardrobe_item") or {}
+                recs_by_session.setdefault(row["recommendation_id"], []).append(
+                    schemas.ChatMessageOutfitItem(
+                        wardrobe_item_id=wi.get("id") or row.get("wardrobe_item_id", ""),
+                        image_url=wi.get("image_url", ""),
+                        label=wi.get("type", ""),
+                    )
+                )
+
+    items = []
+    for msg in res.data:
+        outfit = None
+        if msg["sender"] == "assistant":
+            rec_id = rec_by_reasoning.get(msg["message"]) if rec_by_reasoning else None
+            if rec_id:
+                outfit = recs_by_session.get(rec_id)
+        items.append(
+            schemas.ChatMessageItem(
+                id=msg["id"],
+                sender=msg["sender"],
+                message=msg["message"],
+                created_at=msg["created_at"],
+                outfit=outfit,
+            )
+        )
+    return items
 
 
 @app.post("/api/chat/recommend", response_model=schemas.RecommendResponse, status_code=status.HTTP_201_CREATED)

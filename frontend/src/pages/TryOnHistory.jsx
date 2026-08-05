@@ -29,7 +29,7 @@ import {
   ArrowLeft, X, ChevronRight, ChevronLeft, History, Sparkles, MessageCircle, Trash2,
 } from 'lucide-react'
 import ItemImage from '../components/ItemImage.jsx'
-import { getTryOnHistory, getChatSessions, getChatSessionMessages, deleteTryonRequest } from '../services/api.js'
+import { getTryOnHistory, getChatSessions, getChatSessionMessages, deleteTryonRequest, deleteChatSession } from '../services/api.js'
 
 const PAGE_SIZE = 20
 
@@ -232,35 +232,46 @@ function TryOnSidePanel({ item, open, onClose }) {
 }
 
 // ── Chat session card — expands to show the message thread ──────────────────
-function ChatSessionCard({ session, onToggle, expanded, loadingMessages, messages, error }) {
+function ChatSessionCard({ session, onToggle, expanded, loadingMessages, messages, error, onDelete }) {
   return (
     <div className={`chat-history-card${expanded ? ' expanded' : ''}`}>
-      <button
-        type="button"
-        className="chat-history-card-main"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        aria-controls={`chat-thread-${session.id}`}
-      >
-        <div className="chat-history-card-info">
-          <span className="chat-history-card-date">{formatDate(session.started_at) || 'No date'}</span>
-          <span className="chat-history-card-preview">
-            {session.preview || 'No messages yet'}
+      <div className="chat-history-card-row">
+        <button
+          type="button"
+          className="chat-history-card-main"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          aria-controls={`chat-thread-${session.id}`}
+        >
+          <div className="chat-history-card-info">
+            <span className="chat-history-card-date">{formatDate(session.started_at) || 'No date'}</span>
+            <span className="chat-history-card-preview">
+              {session.preview || 'No messages yet'}
+            </span>
+          </div>
+          <span className="chat-history-card-meta">
+            <span className="chat-history-card-count">
+              <MessageCircle size={12} strokeWidth={2} aria-hidden="true" />
+              {session.message_count} {session.message_count === 1 ? 'message' : 'messages'}
+            </span>
+            <ChevronRight
+              size={16}
+              strokeWidth={2}
+              aria-hidden="true"
+              className="chat-history-chevron"
+            />
           </span>
-        </div>
-        <span className="chat-history-card-meta">
-          <span className="chat-history-card-count">
-            <MessageCircle size={12} strokeWidth={2} aria-hidden="true" />
-            {session.message_count} {session.message_count === 1 ? 'message' : 'messages'}
-          </span>
-          <ChevronRight
-            size={16}
-            strokeWidth={2}
-            aria-hidden="true"
-            className="chat-history-chevron"
-          />
-        </span>
-      </button>
+        </button>
+        <button
+          type="button"
+          className="chat-history-card-delete"
+          onClick={() => onDelete(session.id)}
+          aria-label={`Delete chat from ${formatDate(session.started_at) || session.id}`}
+          title="Delete this chat"
+        >
+          <Trash2 size={14} strokeWidth={2} />
+        </button>
+      </div>
 
       {expanded && (
         <div className="chat-history-thread" id={`chat-thread-${session.id}`}>
@@ -284,6 +295,21 @@ function ChatSessionCard({ session, onToggle, expanded, loadingMessages, message
                     {msg.sender === 'user' ? 'You' : 'Stylist'}
                   </span>
                   <span className="chat-history-message-text">{msg.message}</span>
+                  {/* Show outfit thumbnails for assistant messages that have them */}
+                  {msg.outfit && msg.outfit.length > 0 && (
+                    <div className="chat-history-message-outfit" role="list" aria-label="Recommended outfit">
+                      {msg.outfit.map((g, idx) => (
+                        <div key={`${g.wardrobe_item_id}-${idx}`} className="chat-history-outfit-thumb" role="listitem">
+                          <ItemImage
+                            src={g.image_url}
+                            alt={g.label || `Garment ${idx + 1}`}
+                            monogram={(g.label || String(idx + 1)).slice(0, 2).toUpperCase()}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -467,6 +493,39 @@ export default function TryOnHistory() {
     }
   }
 
+  // Delete a chat session from history (with confirmation)
+  async function handleDeleteSession(sessionId) {
+    if (!window.confirm('Delete this chat session from your history?')) return
+    try {
+      await deleteChatSession(sessionId)
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId))
+      setChatTotal((prev) => Math.max(0, prev - 1))
+      // Collapse the thread if it was expanded.
+      if (expandedSessionId === sessionId) {
+        setExpandedSessionId(null)
+      }
+      // Clean up cached thread state for this session.
+      setThreadMessages((prev) => {
+        const next = { ...prev }
+        delete next[sessionId]
+        return next
+      })
+      setThreadLoading((prev) => {
+        const next = { ...prev }
+        delete next[sessionId]
+        return next
+      })
+      setThreadError((prev) => {
+        const next = { ...prev }
+        delete next[sessionId]
+        return next
+      })
+    } catch (err) {
+      console.error('deleteChatSession failed:', err)
+      setChatError(err.message || 'Could not delete this chat session.')
+    }
+  }
+
   return (
     <div className="tryon-history-screen" id="tryon-history-screen">
       {/* Header */}
@@ -635,6 +694,7 @@ export default function TryOnHistory() {
                   loadingMessages={Boolean(threadLoading[session.id])}
                   messages={threadMessages[session.id] || []}
                   error={threadError[session.id]}
+                  onDelete={handleDeleteSession}
                 />
               ))
             )}

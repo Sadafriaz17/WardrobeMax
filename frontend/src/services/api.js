@@ -152,11 +152,30 @@ export async function getChatSessions({ limit = 20, offset = 0 } = {}) {
 
 /**
  * Fetch all messages in a single chat session, ordered by created_at.
+ * Assistant messages may include an `outfit` array (garment image thumbnails)
+ * if a stylist_recommendation was generated for that message.
  * @param {string} sessionId
- * @returns {Promise<Array<{id, sender, message, created_at}>>}
+ * @returns {Promise<Array<{id, sender, message, created_at, outfit?: Array}>>}
  */
 export async function getChatSessionMessages(sessionId) {
-  return request(`/api/chat/sessions/${sessionId}/messages`, { auth: true })
+  const msgs = await request(`/api/chat/sessions/${sessionId}/messages`, { auth: true })
+  // Resolve any relative image URLs in the outfit items.
+  return msgs.map((msg) => ({
+    ...msg,
+    outfit: (msg.outfit || []).map((g) => ({
+      ...g,
+      image_url: resolveImageUrl(g.image_url),
+    })),
+  }))
+}
+
+/**
+ * Delete a chat session and all its messages/recommendations (CASCADE).
+ * @param {string} sessionId
+ * @returns {Promise<null>} Resolves with null on success (HTTP 204).
+ */
+export async function deleteChatSession(sessionId) {
+  return request(`/api/chat/session/${sessionId}`, { method: 'DELETE', auth: true })
 }
 
 // ── Virtual Try-On ───────────────────────────────────────────────────────────

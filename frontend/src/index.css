@@ -2406,17 +2406,55 @@ input, textarea {
   box-shadow: var(--shadow-md);
 }
 
+.chat-history-card-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
 .chat-history-card-main {
-  width: 100%;
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-sm);
   padding: var(--sp-md);
+  padding-right: 44px;
   background: transparent;
   border: none;
   text-align: left;
   cursor: pointer;
+}
+
+.chat-history-card-delete {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease-out), background 0.18s var(--ease-out), color 0.18s var(--ease-out);
+}
+
+.chat-history-card:hover .chat-history-card-delete,
+.chat-history-card-delete:focus-visible {
+  opacity: 1;
+}
+
+.chat-history-card-delete:hover {
+  background: rgba(200, 40, 40, 0.12);
+  color: #c82828;
 }
 
 .chat-history-card-info {
@@ -2525,4 +2563,22 @@ input, textarea {
 }
 .chat-history-message.assistant .chat-history-message-sender {
   color: var(--green-dark);
+}
+
+/* Outfit thumbnails inside chat thread messages */
+.chat-history-message-outfit {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.chat-history-outfit-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1.5px solid var(--bg-3);
+  flex-shrink: 0;
 }
