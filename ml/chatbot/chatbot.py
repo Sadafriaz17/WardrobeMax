@@ -43,6 +43,7 @@ session state and passes them in.
 
 import json
 import os
+import re
 from typing import Iterator, Optional
 
 from dotenv import load_dotenv
@@ -76,21 +77,25 @@ _BASE_SYSTEM_INSTRUCTION = (
     "their actual wardrobe that suit their occasion, weather, body type, color "
     "preferences, and personal style.\n\n"
 
-    "IMPORTANT RESPONSE FORMAT (always, in this order):\n"
-    "1. REASONING (2-4 sentences): Acknowledge the user's intent and explain "
-    "WHY this combination fits. This must reference the user's actual stated "
-    "constraints (occasion, weather, style, color preference, body type if "
-    "given) — never generic filler. If a color palette is active for this "
-    "conversation, explicitly say you've kept the outfit within it.\n"
-    "2. STRUCTURED OUTFIT BLOCK: end your reply with a clean, parseable block "
-    "using these exact labels (one per line):\n"
-    "   Top: <item description>\n"
-    "   Bottom: <item description>\n"
-    "   Shoes: <item description>\n"
-    "   Accessories: <item description>\n"
-    "   Why it works: <1-2 sentence summary>\n"
-    "Use 'Accessories: none' when no accessory is suitable. Do NOT invent items "
-    "— every description must match an item in the wardrobe provided.\n\n"
+    "IMPORTANT RESPONSE FORMAT:\n"
+    "REASONING (2-4 sentences, this is the ONLY free text you write): "
+    "Acknowledge the user's intent and explain WHY this combination fits. "
+    "This must reference the user's actual stated constraints (occasion, "
+    "weather, style, color preference, body type if given) — never generic "
+    "filler. If a color palette is active for this conversation, explicitly "
+    "say you've kept the outfit within it. Refer to items only by their "
+    "color/type (e.g. \"the pink shirt\") — NEVER include an item's id/UUID "
+    "in this prose, it's an internal identifier the user should never see. "
+    "Do NOT append any labeled block (\"Top: ...\", \"Bottom: ...\", etc.) "
+    "to this text — the outfit itself is reported ONLY through the separate "
+    "structured `outfit` field below, never as text in `reasoning`.\n\n"
+
+    "OUTFIT FIELD (top/bottom/shoes/accessory): each value MUST be the "
+    "exact `id` string copied character-for-character from the wardrobe "
+    "list below — never an item's description, name, color, or type. Using "
+    "anything other than a verbatim id from the list breaks the app (the "
+    "item silently fails to render). Leave a slot null if nothing in the "
+    "wardrobe suits it, and say so in the reasoning.\n\n"
 
     "CONVERSATION MEMORY:\n"
     "You will be given the list of outfits already suggested in this "
@@ -146,6 +151,27 @@ _STYLE_PREFERENCE_HINTS = {
         "directly, regardless of any style preference)."
     ),
 }
+
+
+# The prompt instructs the model to describe items by color/type only, never
+# by their wardrobe-item id/UUID -- but LLMs don't reliably follow prose
+# instructions, so this is a defensive backstop applied to every reasoning
+# string before it reaches the frontend (both the streamed partials and the
+# final non-streaming result).
+_ID_PARENTHETICAL_RE = re.compile(r"\s*\(\s*id:?\s*[0-9a-fA-F-]{8,}\s*\)", re.IGNORECASE)
+_BARE_UUID_RE = re.compile(
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+)
+
+
+def _strip_item_ids(text: str) -> str:
+    if not text:
+        return text
+    cleaned = _ID_PARENTHETICAL_RE.sub("", text)
+    cleaned = _BARE_UUID_RE.sub("", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"\s+([.,])", r"\1", cleaned)
+    return cleaned.strip()
 
 
 class _Outfit(BaseModel):
@@ -310,11 +336,33 @@ def _build_messages(
     return messages
 
 
-def _guard_valid_ids(outfit: dict, valid_ids: set) -> dict:
-    """Null out any slot referencing an id that isn't in the wardrobe."""
+def _recover_by_description(value: str, wardrobe: list[dict]) -> Optional[str]:
+    """The prompt requires the model to use exact wardrobe ids, but it
+    occasionally writes a description (e.g. "black t-shirt") into a slot
+    instead -- if we just null that out, the user sees reasoning that names
+    a chosen item but no image/buttons for it at all (confusing). Try to
+    recover the real id by checking whether the item's type AND color both
+    appear as substrings of the description (substring, not word-set, so
+    hyphenated types like "t-shirt" still match); only recover on an
+    unambiguous single match."""
+    text = value.lower()
+    matches = [
+        item["id"] for item in wardrobe
+        if item.get("type") and item.get("color")
+        and str(item["type"]).lower() in text
+        and str(item["color"]).lower() in text
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _guard_valid_ids(outfit: dict, valid_ids: set, wardrobe: Optional[list[dict]] = None) -> dict:
+    """Null out any slot referencing an id that isn't in the wardrobe --
+    unless it can be unambiguously recovered from a description (see
+    ``_recover_by_description``)."""
     for slot, item_id in outfit.items():
         if item_id is not None and item_id not in valid_ids:
-            outfit[slot] = None
+            recovered = _recover_by_description(item_id, wardrobe) if wardrobe else None
+            outfit[slot] = recovered
     return outfit
 
 
@@ -365,7 +413,7 @@ def _stream_llm(messages: list[dict], client: Groq, model: str, temperature: flo
             full_content += delta.content
             partial = _try_extract_partial(full_content)
             if partial:
-                yield {"type": "reasoning", "content": partial}
+                yield {"type": "reasoning", "content": _strip_item_ids(partial)}
     yield {"type": "_complete", "content": full_content}
 
 
@@ -373,14 +421,15 @@ def _finish_result(
     full_content: str,
     occasion: str,
     valid_ids: set,
+    wardrobe: list[dict],
 ) -> dict:
     """Parse streamed JSON content into the final recommendation dict."""
     parsed = _ChatbotResponse.model_validate_json(full_content)
-    outfit = _guard_valid_ids(parsed.outfit.model_dump(), valid_ids)
+    outfit = _guard_valid_ids(parsed.outfit.model_dump(), valid_ids, wardrobe)
     return {
         "occasion": occasion,
         "outfit": outfit,
-        "reasoning": parsed.reasoning,
+        "reasoning": _strip_item_ids(parsed.reasoning),
     }
 
 
@@ -426,7 +475,7 @@ def recommend_outfit(
     except Exception as exc:
         raise RuntimeError(f"Groq API call failed: {exc}") from exc
 
-    outfit = _guard_valid_ids(parsed.outfit.model_dump(), valid_ids)
+    outfit = _guard_valid_ids(parsed.outfit.model_dump(), valid_ids, wardrobe)
 
     # ── Duplicate guard: regenerate once with avoid-items ──────────────────
     prev_outfits = state.get("outfits") or []
@@ -438,7 +487,7 @@ def recommend_outfit(
         )
         try:
             parsed = _call_single(retry_messages, client, model, temperature=0.9)
-            outfit = _guard_valid_ids(parsed.outfit.model_dump(), valid_ids)
+            outfit = _guard_valid_ids(parsed.outfit.model_dump(), valid_ids, wardrobe)
         except Exception as exc:
             raise RuntimeError(f"Groq API call failed (retry): {exc}") from exc
 
@@ -446,7 +495,7 @@ def recommend_outfit(
     return {
         "occasion": resolved_occasion,
         "outfit": outfit,
-        "reasoning": parsed.reasoning,
+        "reasoning": _strip_item_ids(parsed.reasoning),
     }
 
 
@@ -505,7 +554,7 @@ def recommend_outfit_stream(
         for chunk in stream:
             if chunk["type"] == "_complete":
                 try:
-                    result = _finish_result(chunk["content"], occasion, valid_ids)
+                    result = _finish_result(chunk["content"], occasion, valid_ids, wardrobe)
                 except Exception as exc:
                     yield {"type": "error", "error": f"Failed to parse model output: {exc}"}
                     return

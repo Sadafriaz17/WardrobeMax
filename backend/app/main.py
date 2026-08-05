@@ -750,6 +750,7 @@ def get_outfit_recommendation(
         outfit=schemas.OutfitPick(**result["outfit"]),
         reasoning=result["reasoning"],
         recommendation_id=rec_id,
+        session_id=session_id,
     )
 
 
@@ -837,8 +838,11 @@ def get_outfit_recommendation_stream(
                     # Persist the recommendation + its items.
                     rec_id = _persist_recommendation(current, session_id, result)
 
-                    # Attach the recommendation_id to the result.
+                    # Attach the recommendation_id + session_id to the result --
+                    # session_id lets the frontend learn a lazily-created
+                    # session on the first turn and reuse it thereafter.
                     result["recommendation_id"] = rec_id
+                    result["session_id"] = session_id
                     chunk["result"] = result
 
                 yield f"data: {json.dumps(chunk)}\n\n"

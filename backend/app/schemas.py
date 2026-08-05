@@ -231,6 +231,10 @@ class RecommendResponse(BaseModel):
     outfit: OutfitPick
     reasoning: str
     recommendation_id: str
+    # Echoed back so the frontend can learn a lazily-created session id on
+    # the very first turn of a conversation and reuse it for every turn
+    # after (chat sessions are created on demand, not eagerly on mount).
+    session_id: str
 
 
 class ChatMessageHistoryItem(BaseModel):

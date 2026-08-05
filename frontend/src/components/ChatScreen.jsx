@@ -36,8 +36,13 @@
  *     (getChatSessionMessages) into the conversation and reuses that session
  *     for any further messages. A "New chat" button starts a fresh session.
  *   • Each conversation is persisted to chat_sessions/chat_messages via the
- *     backend (startChatSession on mount, logging inside /api/chat/recommend,
- *     endChatSession on unmount).
+ *     backend -- but the session itself is created LAZILY, on the backend,
+ *     the moment the user takes a real first action (palette pick/clear, or
+ *     sending their first message), not eagerly on mount. Creating it on
+ *     mount was tried and reverted: it persisted a blank chat_sessions row
+ *     every time this screen was merely visited, flooding chat history with
+ *     empty entries. endChatSession still runs on unmount to mark whatever
+ *     session (if any) got created as ended.
  */
 
 import { useState, useEffect, useRef } from 'react'
@@ -45,7 +50,7 @@ import { useNavigate } from 'react-router-dom'
 import { MessageCircle, Send, Sparkles, History, Plus, X, RefreshCw, Palette } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import {
-  getWardrobe, getRecommendationStream, startChatSession, endChatSession,
+  getWardrobe, getRecommendationStream, endChatSession,
   getChatSessions, getChatSessionMessages,
   getColorPalettes, selectColorPalette, clearColorPalette,
 } from '../services/api.js'
@@ -377,17 +382,14 @@ export default function ChatScreen() {
     getWardrobe().then(setWardrobeItems).catch(console.error)
   }, [user])
 
-  // Open a chat session on mount so the conversation is persisted to history.
-  // The session id is reused for every message in this conversation, and the
-  // session is marked ended when the user leaves the screen.
-  useEffect(() => {
-    if (!user) return
-    let cancelled = false
-    startChatSession()
-      .then((sess) => { if (!cancelled) setSessionId(sess.id) })
-      .catch((err) => console.error('startChatSession failed:', err))
-    return () => { cancelled = true }
-  }, [user])
+  // Sessions are created lazily, on the backend, the moment the user takes a
+  // real first action (selecting/clearing a palette, or sending their first
+  // message) -- NOT eagerly here on mount. An earlier version called
+  // startChatSession() on every mount, which persisted an empty chat_sessions
+  // row every time the user merely visited the Stylist screen, flooding chat
+  // history with blank entries. sessionId is populated from whichever
+  // response first returns one (see handlePaletteSelect/handleClearPalette/
+  // streamOccasion below), and reused for every subsequent turn.
 
   // Mark the session ended when the user navigates away.
   useEffect(() => {
@@ -464,8 +466,10 @@ export default function ChatScreen() {
     }
   }
 
-  // Start a brand-new conversation (fresh session, clear the view)
-  async function startNewChat() {
+  // Start a brand-new conversation (clear the view; a fresh session is
+  // created lazily on the backend once the user actually does something --
+  // see the note above the mark-ended effect).
+  function startNewChat() {
     if (sessionId) endChatSession(sessionId).catch(() => {})
     setShowHistory(false)
     setMessages([])
@@ -477,12 +481,6 @@ export default function ChatScreen() {
     setShowPalettePicker(false)
     setSelectedPalette(null)
     setPalettes([])
-    try {
-      const sess = await startChatSession()
-      setSessionId(sess.id)
-    } catch (err) {
-      console.error('startChatSession failed:', err)
-    }
   }
 
   // ── Color palette helpers (§5) ─────────────────────────────────────────────
@@ -505,8 +503,18 @@ export default function ChatScreen() {
   async function handlePaletteSelect(palette) {
     setSelectedPalette(palette)
     setShowPalettePicker(false)
+    // selectColorPalette lazily creates the session on the backend if one
+    // doesn't exist yet -- capture whatever id it returns so this palette
+    // choice and the outfit generated right after it land in the SAME
+    // session, instead of two separate ones (the sessionId state variable
+    // won't reflect this yet within this same synchronous handler).
+    let resolvedSessionId = sessionId
     try {
-      await selectColorPalette(palette.id, { sessionId })
+      const res = await selectColorPalette(palette.id, { sessionId })
+      if (res?.session_id) {
+        resolvedSessionId = res.session_id
+        setSessionId(res.session_id)
+      }
     } catch (err) {
       console.error('selectColorPalette failed:', err)
     }
@@ -518,7 +526,7 @@ export default function ChatScreen() {
       setPendingOccasion(null)
       setPendingIsRegenerate(false)
       setPendingColorPreference(null)
-      await streamOccasion(occ, { isRegenerate: regen, colorPreference: colorPref })
+      await streamOccasion(occ, { isRegenerate: regen, colorPreference: colorPref, sessionIdOverride: resolvedSessionId })
     }
   }
 
@@ -539,7 +547,8 @@ export default function ChatScreen() {
   async function handleClearPalette() {
     setSelectedPalette(null)
     try {
-      await clearColorPalette({ sessionId })
+      const res = await clearColorPalette({ sessionId })
+      if (res?.session_id) setSessionId(res.session_id)
     } catch (err) {
       console.error('clearColorPalette failed:', err)
     }
@@ -551,9 +560,13 @@ export default function ChatScreen() {
    * consumes the SSE stream, and updates the message as chunks arrive.
    *
    * @param {string} occasion
-   * @param {{ isRegenerate?: boolean, colorPreference?: string|null }} [opts]
+   * @param {{ isRegenerate?: boolean, colorPreference?: string|null, sessionIdOverride?: string|null }} [opts]
+   *   sessionIdOverride is used right after a palette pick/clear, where the
+   *   backend may have just lazily created the session a moment ago -- the
+   *   `sessionId` state variable won't reflect that yet within the same
+   *   synchronous handler, so the fresh id is threaded through explicitly.
    */
-  async function streamOccasion(occasion, { isRegenerate = false, colorPreference = null } = {}) {
+  async function streamOccasion(occasion, { isRegenerate = false, colorPreference = null, sessionIdOverride = null } = {}) {
     if (!occasion || loading || !user) return
 
     // Push user message (the occasion text the user actually typed).
@@ -569,7 +582,7 @@ export default function ChatScreen() {
 
     // Build the payload for the streaming endpoint.
     const streamOpts = {
-      sessionId,
+      sessionId: sessionIdOverride ?? sessionId,
       conversationHistory: [...conversationHistory, { role: 'user', content: occasion }],
       previouslyRecommendedOutfits,
       isRegenerate,
@@ -662,6 +675,11 @@ export default function ChatScreen() {
           { role: 'assistant', content: finalResult.reasoning },
         ])
         setPreviouslyRecommendedOutfits((prev) => [...prev, finalResult.outfit])
+        // Learn the session id if this was the turn that lazily created it
+        // (a brand-new conversation with no palette step beforehand).
+        if (finalResult.session_id && finalResult.session_id !== sessionId) {
+          setSessionId(finalResult.session_id)
+        }
       }
     } catch (err) {
       console.error('getRecommendationStream failed:', err)
@@ -815,27 +833,43 @@ export default function ChatScreen() {
           <IntroState onOccasion={(occ) => sendMessage(occ)} />
         )}
 
-        {messages.map((msg) =>
-          msg.role === 'user' ? (
-            <div key={msg.id} className="bubble-wrapper user">
-              <div className="bubble bubble-user">{msg.text}</div>
-            </div>
-          ) : msg.reply ? (
-            <BotMessage
-              key={msg.id}
-              reply={msg.reply}
-              wardrobeItems={wardrobeItems}
-              onVisualize={handleVisualize}
-              onRegenerate={handleRegenerate}
-              streaming={msg.streaming}
-              canRegenerate={!loading}
-            />
-          ) : (
-            <BotTextMessage key={msg.id} text={msg.text} />
-          )
-        )}
+        {messages.map((msg) => {
+          if (msg.role === 'user') {
+            return (
+              <div key={msg.id} className="bubble-wrapper user">
+                <div className="bubble bubble-user">{msg.text}</div>
+              </div>
+            )
+          }
+          if (msg.reply) {
+            // While a streaming reply has no text yet, the separate dot
+            // TypingIndicator below is the only loading affordance -- render
+            // nothing here so we never show it AND this bubble's cursor at
+            // the same time (see the note further down).
+            if (msg.streaming && !msg.reply.reasoning) return null
+            return (
+              <BotMessage
+                key={msg.id}
+                reply={msg.reply}
+                wardrobeItems={wardrobeItems}
+                onVisualize={handleVisualize}
+                onRegenerate={handleRegenerate}
+                streaming={msg.streaming}
+                canRegenerate={!loading}
+              />
+            )
+          }
+          return <BotTextMessage key={msg.id} text={msg.text} />
+        })}
 
-        {loading && <TypingIndicator />}
+        {/* streamOccasion() pushes a streaming bot bubble the instant it
+            starts, before any reasoning text has arrived. The block above
+            skips rendering that bubble until it actually has text, so this
+            dot indicator is gated on the exact same condition -- exactly one
+            of "dots only" or "text bubble" is ever visible, never both. This
+            also naturally covers loading states with no streaming placeholder
+            at all, e.g. loadSession()'s "loading past conversation" state. */}
+        {loading && !messages.some((m) => m.role === 'bot' && m.streaming && m.reply?.reasoning) && <TypingIndicator />}
 
         {/* Color palette picker — shown after the user states occasion/weather
             but before generating, unless they already specified a color. */}
