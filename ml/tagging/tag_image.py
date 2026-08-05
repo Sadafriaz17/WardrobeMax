@@ -11,12 +11,12 @@ Public API (this is the only thing the backend team needs to import):
 
 Design
 ------
-1. Primary path: Gemini API (free tier, vision-capable). We ask Gemini to
+1. Primary path: Groq API (vision-capable Llama 4 model). We ask it to
    return ONLY a JSON object and additionally force JSON output via
-   response_mime_type="application/json" so we don't have to fight markdown
-   code fences.
+   response_format={"type": "json_object"} so we don't have to fight
+   markdown code fences.
 2. Fallback path: a local Ollama vision model (default: "moondream", also
-   works with "qwen2-vl") used automatically if Gemini raises an error
+   works with "qwen2-vl") used automatically if Groq raises an error
    (rate limit, network issue, missing/invalid API key, etc). Same prompt,
    same output contract.
 3. Every raw model response is validated against the allowed value sets
@@ -82,8 +82,8 @@ UNKNOWN = "unknown"
 # Config
 # ---------------------------------------------------------------------------
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
+GROQ_VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct")
 
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_VISION_MODEL", "moondream")
@@ -164,29 +164,32 @@ def _validate_and_coerce(raw: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Gemini path (primary)
+# Groq path (primary)
 # ---------------------------------------------------------------------------
 
-def _tag_with_gemini(image_bytes: bytes, mime_type: str) -> dict:
-    if not GEMINI_API_KEY:
-        raise RuntimeError("GEMINI_API_KEY is not set")
+def _tag_with_groq(image_bytes: bytes, mime_type: str) -> dict:
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY is not set")
 
-    from google import genai
-    from google.genai import types
+    from groq import Groq
 
-    client = genai.Client(api_key=GEMINI_API_KEY)
-    response = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=[
-            types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
-            _PROMPT,
+    client = Groq(api_key=GROQ_API_KEY)
+    b64_image = base64.b64encode(image_bytes).decode("utf-8")
+    response = client.chat.completions.create(
+        model=GROQ_VISION_MODEL,
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": _PROMPT},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64_image}"}},
+                ],
+            }
         ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.1,
-        ),
+        temperature=0.1,
+        response_format={"type": "json_object"},
     )
-    return _extract_json(response.text)
+    return _extract_json(response.choices[0].message.content)
 
 
 # ---------------------------------------------------------------------------
@@ -241,12 +244,12 @@ def tag_image(image_path_or_url: str) -> dict:
     """
     image_bytes, mime_type = _load_image_bytes(image_path_or_url)
 
-    gemini_error: Optional[Exception] = None
+    groq_error: Optional[Exception] = None
     try:
-        raw = _tag_with_gemini(image_bytes, mime_type)
+        raw = _tag_with_groq(image_bytes, mime_type)
         return _validate_and_coerce(raw)
     except Exception as exc:  # noqa: BLE001 - intentionally broad, see fallback below
-        gemini_error = exc
+        groq_error = exc
 
     try:
         raw = _tag_with_ollama(image_bytes)
@@ -254,9 +257,9 @@ def tag_image(image_path_or_url: str) -> dict:
     except Exception as ollama_error:  # noqa: BLE001
         raise RuntimeError(
             "Both tagging paths failed.\n"
-            f"  Gemini error: {gemini_error}\n"
+            f"  Groq error: {groq_error}\n"
             f"  Ollama error: {ollama_error}\n"
-            "Check GEMINI_API_KEY in .env, or make sure `ollama serve` is "
+            "Check GROQ_API_KEY in .env, or make sure `ollama serve` is "
             "running with the model in OLLAMA_VISION_MODEL pulled."
         ) from ollama_error
 
