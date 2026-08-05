@@ -223,13 +223,13 @@ export default function LandingPage() {
   const ctaTo = user ? '/hub' : '/signup'
 
   return (
-    <>
+    <div className="page-fade">
       <LandingNav ctaTo={ctaTo} />
       <HeroSection ctaTo={ctaTo} />
       <HowItWorksSection />
       <DoorwaysSection />
       <ClosingCta ctaTo={ctaTo} />
       <Footer />
-    </>
+    </div>
   )
 }

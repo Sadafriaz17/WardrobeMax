@@ -73,7 +73,7 @@ function HubNav({ activePanel, onSelect, mobile }) {
 
 // ── Panel content per hotspot ────────────────────────────────────────────────
 
-function StylistPanelContent({ navigate, closePanel }) {
+function StylistPanelContent({ goTo }) {
   return (
     <>
       <p className="hub-panel-eyebrow">Personal Stylist</p>
@@ -92,7 +92,7 @@ function StylistPanelContent({ navigate, closePanel }) {
       <button
         type="button"
         className="btn-primary"
-        onClick={() => { closePanel(); navigate('/stylist') }}
+        onClick={() => goTo('/stylist')}
       >
         Open full Stylist →
       </button>
@@ -100,7 +100,7 @@ function StylistPanelContent({ navigate, closePanel }) {
   )
 }
 
-function WardrobePanelContent({ items, loading, navigate, closePanel }) {
+function WardrobePanelContent({ items, loading, goTo }) {
   return (
     <>
       <p className="hub-panel-eyebrow">Your closet</p>
@@ -130,7 +130,7 @@ function WardrobePanelContent({ items, loading, navigate, closePanel }) {
       <button
         type="button"
         className="btn-primary"
-        onClick={() => { closePanel(); navigate('/closet') }}
+        onClick={() => goTo('/closet')}
       >
         Open full Closet →
       </button>
@@ -138,7 +138,7 @@ function WardrobePanelContent({ items, loading, navigate, closePanel }) {
   )
 }
 
-function OutfitsPanelContent({ items, loading, navigate, closePanel }) {
+function OutfitsPanelContent({ items, loading, goTo }) {
   return (
     <>
       <p className="hub-panel-eyebrow">Past results</p>
@@ -179,7 +179,7 @@ function OutfitsPanelContent({ items, loading, navigate, closePanel }) {
       <button
         type="button"
         className="btn-primary"
-        onClick={() => { closePanel(); navigate('/try-on/history') }}
+        onClick={() => goTo('/try-on/history')}
       >
         Open full Outfits →
       </button>
@@ -197,6 +197,7 @@ export default function ClosetHub() {
   const [wardrobeLoading, setWardrobeLoading] = useState(true)
   const [outfits, setOutfits] = useState([])
   const [outfitsLoading, setOutfitsLoading] = useState(true)
+  const [exiting, setExiting] = useState(false)
 
   useEffect(() => {
     function onResize() { setIsMobile(window.innerWidth < MOBILE_BREAKPOINT) }
@@ -217,6 +218,18 @@ export default function ClosetHub() {
 
   function closePanel() { setActivePanel(null) }
 
+  // "Open full X" CTAs use this instead of navigate() directly -- a bare
+  // navigate() unmounts the Hub instantly (React Router doesn't hold an
+  // outgoing route for an exit animation), so the room would just vanish
+  // while only the destination page fades in. Fading the room out first,
+  // then navigating once that's done, makes the whole hop feel like one
+  // continuous transition instead of a hard cut followed by a soft one.
+  const EXIT_MS = 280
+  function goTo(path) {
+    setExiting(true)
+    setTimeout(() => navigate(path), EXIT_MS)
+  }
+
   const zoomed = !!activePanel
   const origin = HOTSPOT_ORIGIN[activePanel] || '50% 50%'
 
@@ -231,7 +244,7 @@ export default function ClosetHub() {
   }
 
   return (
-    <div className="hub-root">
+    <div className={`hub-root page-transition${exiting ? ' hub-exiting' : ''}`}>
       <Link to="/" className={`wordmark hub-wordmark${isMobile ? ' mobile' : ''}`} style={{ textDecoration: 'none' }}>
         Wardrobe<span style={{ color: 'var(--green)' }}>Max</span>
       </Link>
@@ -293,12 +306,12 @@ export default function ClosetHub() {
             </button>
           </div>
 
-          {activePanel === 'stylist' && <StylistPanelContent navigate={navigate} closePanel={closePanel} />}
+          {activePanel === 'stylist' && <StylistPanelContent goTo={goTo} />}
           {activePanel === 'wardrobe' && (
-            <WardrobePanelContent items={wardrobeItems} loading={wardrobeLoading} navigate={navigate} closePanel={closePanel} />
+            <WardrobePanelContent items={wardrobeItems} loading={wardrobeLoading} goTo={goTo} />
           )}
           {activePanel === 'outfits' && (
-            <OutfitsPanelContent items={outfits} loading={outfitsLoading} navigate={navigate} closePanel={closePanel} />
+            <OutfitsPanelContent items={outfits} loading={outfitsLoading} goTo={goTo} />
           )}
         </aside>
       )}

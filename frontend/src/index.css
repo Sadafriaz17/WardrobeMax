@@ -251,7 +251,7 @@ input, textarea {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 8px 20px;
+  padding: 8px 14px;
   border-radius: var(--r-pill);
   color: var(--ink-3);
   transition: color 0.2s var(--ease-out), background 0.2s var(--ease-out);
@@ -768,18 +768,14 @@ input, textarea {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  flex: 1;
+  min-width: 0;
   padding: var(--sp-md);
-  border-radius: var(--r-card);
-  background: var(--surface);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-sm);
+  padding-right: 44px;
+  background: transparent;
+  border: none;
   text-align: left;
   cursor: pointer;
-  transition: box-shadow 0.2s var(--ease-out), transform 0.2s var(--ease-out);
-}
-.chat-history-overlay-item:hover {
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
 }
 .chat-history-overlay-item-date {
   font-family: 'Space Grotesk', sans-serif;
@@ -1324,8 +1320,27 @@ input, textarea {
   to   { transform: scale(1);    opacity: 1; }
 }
 
+/* Page-level enter transition -- one shared animation applied everywhere a
+   route change swaps in a whole new page (AppShell pages, the Hub, Auth,
+   Landing), so navigating never hard-cuts. Slightly more perceptible than a
+   plain opacity fade (a little upward motion) without being showy. */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.page-transition {
+  animation: page-in 0.38s var(--ease-out) both;
+}
+/* Opacity-only variant -- for pages with a position:fixed descendant (e.g.
+   Landing's fixed nav), since animating `transform` on an ancestor creates a
+   new containing block and would briefly detach a fixed child from the
+   viewport, making it slide with the page instead of staying pinned. */
+.page-fade {
+  animation: fade-in 0.4s var(--ease-out) both;
+}
+
 .app-content > * {
-  animation: fade-in 0.25s var(--ease-out);
+  animation: page-in 0.38s var(--ease-out) both;
 }
 
 /* ── Utility Classes ─────────────────────────────────────── */
@@ -1648,6 +1663,15 @@ input, textarea {
   height: 100vh;
   overflow: hidden;
   background: radial-gradient(120% 90% at 50% 0%, var(--bg-3) 0%, var(--bg) 60%, #0f0c09 100%);
+  transition: opacity 0.28s var(--ease-out), transform 0.28s var(--ease-out);
+}
+/* Fades the whole room out before navigating away (see goTo() in
+   ClosetHub.jsx) -- without this, clicking "Open full X" just cuts the room
+   instantly since React unmounts it the moment the route changes. */
+.hub-root.hub-exiting {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
 }
 
 .hub-wordmark {

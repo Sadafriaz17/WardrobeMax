@@ -405,7 +405,7 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
                           boxShadow: 'var(--shadow-sm)',
                         }}
                       >
-                        <Pencil size={13} strokeWidth={2} />
+                        <Pencil size={13} strokeWidth={2} color="white" />
                       </button>
                       <button
                         type="button"
@@ -420,8 +420,8 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
                         }}
                       >
                         {deletingId === item.id
-                          ? <span className="spinner" style={{ width: 12, height: 12, borderWidth: 2 }} />
-                          : <Trash2 size={13} strokeWidth={2} />}
+                          ? <span className="spinner spinner-camel" style={{ width: 12, height: 12, borderWidth: 2 }} />
+                          : <Trash2 size={13} strokeWidth={2} color="white" />}
                       </button>
                     </div>
                   )}

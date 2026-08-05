@@ -43,7 +43,7 @@ export default function AuthScreen({ mode = 'login' }) {
   }
 
   return (
-    <div className="auth-container">
+    <div className="auth-container page-transition">
       <img src="/closet-bg.jpg" alt="" className="auth-bg" />
       <div className="auth-bg-overlay" />
 
