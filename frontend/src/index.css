@@ -1991,6 +1991,17 @@ input, textarea {
 }
 .hub-nav-icon.circle { border-radius: 50%; }
 .hub-nav-icon.stylist { width: 16px; height: 12px; border-radius: 7px 7px 7px 2px; }
+/* Matches the triangle motif LandingPage.jsx's DOORWAYS array already uses
+   for "Today's Pick" -- same shape, scaled to this compact nav-icon slot. */
+.hub-nav-icon.triangle {
+  width: 0;
+  height: 0;
+  border: none;
+  border-radius: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-bottom: 13px solid currentColor;
+}
 
 /* Mobile bottom pill nav */
 .hub-bottom-nav {

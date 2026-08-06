@@ -244,6 +244,18 @@ class OutfitPick(BaseModel):
     accessory: Optional[str] = None
 
 
+class TodaysPickResponse(BaseModel):
+    """Hub's 4th doorway: one AI outfit pick per calendar day, cached on
+    the user's own `users` row (today_pick / today_pick_date). Not a
+    RecommendResponse -- there's no real session_id/recommendation_id
+    here, this isn't a chat turn."""
+    occasion: str
+    outfit: OutfitPick
+    reasoning: str
+    generated_date: str  # YYYY-MM-DD, the server date this pick was made
+    empty_wardrobe: bool = False
+
+
 class RecommendRequest(BaseModel):
     occasion: str
     session_id: Optional[str] = None  # attach to an existing chat session if provided
