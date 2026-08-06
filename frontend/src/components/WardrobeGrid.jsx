@@ -171,7 +171,7 @@ function EditItemModal({ item, onClose, onSaved }) {
           </div>
 
           {error && (
-            <div style={{ color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+            <div style={{ color: '#fff', fontSize: 13, background: '#c82828', padding: '8px 12px', borderRadius: 8 }}>
               {error}
             </div>
           )}
@@ -207,17 +207,23 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
   const [pickMode, setPickMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState(new Set())
 
+  // Items still being tagged by the worker (status='processing') have no
+  // type/color/formality/season yet -- exclude them from anything that
+  // groups/labels by those fields (filter chips, Today's Pick), they just
+  // show up in the main grid itself with a loading treatment instead.
+  const readyItems = useMemo(() => items.filter((i) => (i.status ?? 'ready') === 'ready'), [items])
+
   // Unique types for filter chips
   const types = useMemo(
-    () => ['All', ...Array.from(new Set(items.map((i) => i.type)))],
-    [items]
+    () => ['All', ...Array.from(new Set(readyItems.map((i) => i.type)))],
+    [readyItems]
   )
 
   // "Today's Pick": first item per distinct type, max 4
   const todaysPick = useMemo(() => {
     const seen = new Set()
     const picks = []
-    for (const item of items) {
+    for (const item of readyItems) {
       if (!seen.has(item.type)) {
         seen.add(item.type)
         picks.push(item)
@@ -225,7 +231,7 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
       }
     }
     return picks
-  }, [items])
+  }, [readyItems])
 
   // Filtered items
   const visible = useMemo(
@@ -329,22 +335,33 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
             ))
           : visible.map((item) => {
               const selected = selectedIds.has(item.id)
+              // 'ready' covers both explicit status and pre-migration rows
+              // that predate the column (backfilled to 'ready' by default).
+              const itemStatus = item.status ?? 'ready'
+              const isProcessing = itemStatus === 'processing'
+              const isFailed = itemStatus === 'failed'
+              const canInteract = !isProcessing && !isFailed
               return (
                 <article
                   key={item.id}
                   className="item-tile"
-                  role={pickMode ? 'button' : 'listitem'}
+                  role={pickMode && canInteract ? 'button' : 'listitem'}
                   aria-label={
-                    pickMode
+                    isProcessing
+                      ? 'Item still being tagged'
+                      : isFailed
+                      ? 'Item tagging failed'
+                      : pickMode
                       ? `${selected ? 'Deselect' : 'Select'} ${item.color} ${item.type} for try-on`
                       : `${item.color} ${item.type}, ${item.formality}`
                   }
-                  aria-pressed={pickMode ? selected : undefined}
+                  aria-pressed={pickMode && canInteract ? selected : undefined}
+                  aria-busy={isProcessing}
                   tabIndex={0}
-                  onClick={pickMode ? () => toggleSelected(item.id) : undefined}
+                  onClick={pickMode && canInteract ? () => toggleSelected(item.id) : undefined}
                   style={{
                     position: 'relative',
-                    cursor: pickMode ? 'pointer' : undefined,
+                    cursor: pickMode && canInteract ? 'pointer' : undefined,
                     outline: selected ? '2px solid var(--camel)' : 'none',
                     outlineOffset: -2,
                     borderRadius: 'inherit',
@@ -352,11 +369,23 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
                 >
                   <ItemImage
                     src={item.image_url}
-                    alt={`${item.color} ${item.type}`}
-                    monogram={item.type.slice(0, 2).toUpperCase()}
+                    alt={isProcessing ? 'Item still being tagged' : `${item.color} ${item.type}`}
+                    monogram={isProcessing || isFailed ? 'WM' : item.type.slice(0, 2).toUpperCase()}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
-                  <span className="tile-badge">{item.formality}</span>
+                  {isProcessing && (
+                    <>
+                      <div className="stage-shimmer" aria-hidden="true" />
+                      <span className="tile-badge" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <span className="spinner spinner-camel" style={{ width: 10, height: 10, borderWidth: 1.5 }} aria-hidden="true" />
+                        Processing…
+                      </span>
+                    </>
+                  )}
+                  {isFailed && (
+                    <span className="tile-badge" style={{ color: '#c82828' }}>Tagging failed</span>
+                  )}
+                  {canInteract && <span className="tile-badge">{item.formality}</span>}
 
                   {/* Heart overlay — fav toggle (reference-style, top-right).
                       stopPropagation so tapping it in pick-mode doesn't also
@@ -367,11 +396,12 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
                     aria-label={favorites.has(item.id) ? `Unfavorite ${item.color} ${item.type}` : `Favorite ${item.color} ${item.type}`}
                     aria-pressed={favorites.has(item.id)}
                     onClick={(e) => { e.stopPropagation(); toggleFavorite(item.id) }}
+                    style={{ visibility: canInteract ? 'visible' : 'hidden' }}
                   >
                     <Heart size={14} strokeWidth={2} fill={favorites.has(item.id) ? '#ff4d6d' : 'none'} />
                   </button>
 
-                  {pickMode ? (
+                  {pickMode && canInteract ? (
                     /* Selection checkmark */
                     <div
                       aria-hidden="true"
@@ -387,29 +417,34 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
                     >
                       {selected && <Check size={14} strokeWidth={3} color="white" />}
                     </div>
-                  ) : (
-                    /* Edit / delete overlay controls */
+                  ) : !pickMode ? (
+                    /* Edit / delete overlay controls -- edit only makes sense
+                       once tagged; delete stays available regardless (a
+                       stuck 'processing' or 'failed' item still needs a way
+                       to be removed from the closet). */
                     <div
                       style={{
                         position: 'absolute', top: 8, left: 8, display: 'flex', gap: 6,
                       }}
                     >
+                      {canInteract && (
+                        <button
+                          type="button"
+                          aria-label={`Edit ${item.color} ${item.type}`}
+                          onClick={() => setEditingItem(item)}
+                          style={{
+                            width: 28, height: 28, borderRadius: '50%', border: 'none',
+                            background: 'var(--glass-bg-2)', backdropFilter: 'var(--glass-blur)',
+                            display: 'grid', placeItems: 'center', cursor: 'pointer',
+                            boxShadow: 'var(--shadow-sm)',
+                          }}
+                        >
+                          <Pencil size={13} strokeWidth={2} color="white" />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        aria-label={`Edit ${item.color} ${item.type}`}
-                        onClick={() => setEditingItem(item)}
-                        style={{
-                          width: 28, height: 28, borderRadius: '50%', border: 'none',
-                          background: 'var(--glass-bg-2)', backdropFilter: 'var(--glass-blur)',
-                          display: 'grid', placeItems: 'center', cursor: 'pointer',
-                          boxShadow: 'var(--shadow-sm)',
-                        }}
-                      >
-                        <Pencil size={13} strokeWidth={2} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${item.color} ${item.type}`}
+                        aria-label={canInteract ? `Delete ${item.color} ${item.type}` : 'Delete this item'}
                         onClick={() => handleDelete(item.id)}
                         disabled={deletingId === item.id}
                         style={{
@@ -420,11 +455,11 @@ export default function WardrobeGrid({ items, loading, onUpdated, onDeleted }) {
                         }}
                       >
                         {deletingId === item.id
-                          ? <span className="spinner" style={{ width: 12, height: 12, borderWidth: 2 }} />
-                          : <Trash2 size={13} strokeWidth={2} />}
+                          ? <span className="spinner spinner-camel" style={{ width: 12, height: 12, borderWidth: 2 }} />
+                          : <Trash2 size={13} strokeWidth={2} color="white" />}
                       </button>
                     </div>
-                  )}
+                  ) : null}
                 </article>
               )
             })}

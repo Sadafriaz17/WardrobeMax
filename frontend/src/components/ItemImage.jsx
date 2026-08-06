@@ -15,14 +15,14 @@
 
 import { useState } from 'react'
 
-// ── 6 muted grayscale presets (white → gray → black, green accent) ───────────
+// ── 6 warm dark-brown presets (matches the closet-room theme, gold accent) ──
 const GRADIENTS = [
-  'linear-gradient(135deg, #e0e0e0 0%, #bdbdbd 100%)',
-  'linear-gradient(135deg, #d4d4d4 0%, #9e9e9e 100%)',
-  'linear-gradient(135deg, #eeeeee 0%, #cfcfcf 100%)',
-  'linear-gradient(135deg, #c9c9c9 0%, #7a7a7a 100%)',
-  'linear-gradient(135deg, #f0f0f0 0%, #d6d6d6 100%)',
-  'linear-gradient(135deg, #00d066 0%, #00a955 100%)',
+  'linear-gradient(135deg, #3a3128 0%, #241d16 100%)',
+  'linear-gradient(135deg, #322a22 0%, #1e1811 100%)',
+  'linear-gradient(135deg, #423829 0%, #2b241b 100%)',
+  'linear-gradient(135deg, #2c2419 0%, #191410 100%)',
+  'linear-gradient(135deg, #3d3327 0%, #241f17 100%)',
+  'linear-gradient(135deg, #d8a862 0%, #c9a24b 100%)',
 ]
 
 /**
@@ -30,20 +30,22 @@ const GRADIENTS = [
  * Always returns the same gradient for the same input.
  */
 function pickGradient(str = '') {
+  const value = str ?? ''
   let hash = 0
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash * 31 + str.charCodeAt(i)) >>> 0
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash * 31 + value.charCodeAt(i)) >>> 0
   }
   return GRADIENTS[hash % GRADIENTS.length]
 }
 
 /** Extract up to 2 uppercase chars from a string for the monogram. */
 function toMonogram(str = '') {
-  const words = str.trim().split(/\s+/)
+  const value = str ?? ''
+  const words = value.trim().split(/\s+/)
   if (words.length >= 2) {
     return (words[0][0] + words[1][0]).toUpperCase()
   }
-  return str.slice(0, 2).toUpperCase() || '?'
+  return value.slice(0, 2).toUpperCase() || '?'
 }
 
 export default function ItemImage({ src, alt = '', monogram, className = '', style = {} }) {

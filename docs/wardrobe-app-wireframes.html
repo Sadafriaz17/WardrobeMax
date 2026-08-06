@@ -1,0 +1,709 @@
+<title>WardrobeMax — Wireframe Spec</title>
+<style>
+  :root {
+    --paper: #f6f5f1;
+    --ink: #201f1c;
+    --muted: #85807a;
+    --line: #d9d6ce;
+    --wire-fill: #eae7e0;
+    --wire-fill-2: #e0dcd3;
+    --accent: #00a35a;
+    --accent-soft: #e3f3ea;
+    --card: #ffffff;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #17160f;
+      --ink: #efece4;
+      --muted: #918c80;
+      --line: #3a3830;
+      --wire-fill: #24221a;
+      --wire-fill-2: #2c2a20;
+      --accent: #22c274;
+      --accent-soft: #163325;
+      --card: #1d1c15;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #17160f;
+    --ink: #efece4;
+    --muted: #918c80;
+    --line: #3a3830;
+    --wire-fill: #24221a;
+    --wire-fill-2: #2c2a20;
+    --accent: #22c274;
+    --accent-soft: #163325;
+    --card: #1d1c15;
+  }
+  :root[data-theme="light"] {
+    --paper: #f6f5f1;
+    --ink: #201f1c;
+    --muted: #85807a;
+    --line: #d9d6ce;
+    --wire-fill: #eae7e0;
+    --wire-fill-2: #e0dcd3;
+    --accent: #00a35a;
+    --accent-soft: #e3f3ea;
+    --card: #ffffff;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+  }
+  .mono {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  /* ── Page shell ─────────────────────────────────────────── */
+  .shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 48px 28px 96px;
+  }
+  header.doc-head {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-bottom: 36px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 40px;
+  }
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1.doc-title {
+    font-size: clamp(28px, 4vw, 40px);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .doc-sub {
+    max-width: 62ch;
+    color: var(--muted);
+    font-size: 15px;
+    margin: 0;
+  }
+  nav.jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  nav.jump a {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    white-space: nowrap;
+  }
+  nav.jump a:hover, nav.jump a:focus-visible { border-color: var(--accent); color: var(--accent); }
+  nav.jump a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ── Screen section ─────────────────────────────────────── */
+  section.screen {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 36px;
+    padding: 40px 0;
+    border-bottom: 1px solid var(--line);
+    scroll-margin-top: 20px;
+  }
+  section.screen:last-of-type { border-bottom: none; }
+  @media (max-width: 780px) {
+    section.screen { grid-template-columns: 1fr; }
+  }
+
+  .screen-meta { display: flex; flex-direction: column; gap: 10px; }
+  .screen-index {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .screen-name {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0;
+  }
+  .screen-route {
+    display: inline-block;
+    width: fit-content;
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--wire-fill);
+    color: var(--ink);
+  }
+  .screen-purpose {
+    font-size: 13.5px;
+    color: var(--muted);
+    margin: 4px 0 0;
+  }
+  .screen-notes {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .screen-notes li {
+    font-size: 12.5px;
+    color: var(--ink);
+    padding-left: 14px;
+    position: relative;
+  }
+  .screen-notes li::before {
+    content: "→";
+    position: absolute;
+    left: 0;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .frame-wrap {
+    display: flex;
+    justify-content: center;
+  }
+
+  /* ── Wireframe primitives ───────────────────────────────── */
+  .wf-img {
+    background:
+      linear-gradient(135deg, transparent calc(50% - 0.5px), var(--muted) calc(50% - 0.5px), var(--muted) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+      linear-gradient(45deg, transparent calc(50% - 0.5px), var(--muted) calc(50% - 0.5px), var(--muted) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+      var(--wire-fill);
+    opacity: 1;
+    border-radius: 8px;
+    position: relative;
+  }
+  .wf-line { height: 8px; border-radius: 4px; background: var(--wire-fill-2); }
+  .wf-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1.5px solid var(--ink);
+    color: var(--ink);
+    background: transparent;
+    white-space: nowrap;
+  }
+  .wf-btn.filled { background: var(--ink); color: var(--card); }
+  .wf-chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .wf-chip.active { border-color: var(--ink); color: var(--ink); }
+  .wf-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 3px 7px;
+    border-radius: 5px;
+    background: var(--wire-fill-2);
+    color: var(--ink);
+  }
+  .note {
+    font-size: 10.5px;
+    font-style: italic;
+    color: var(--accent);
+  }
+
+  /* ── Phone frame ────────────────────────────────────────── */
+  .phone {
+    width: 300px;
+    border: 2px solid var(--ink);
+    border-radius: 30px;
+    padding: 10px;
+    background: var(--card);
+  }
+  .phone-screen {
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 560px;
+    background: var(--card);
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .avatar-dot {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--wire-fill-2);
+    border: 1px solid var(--line);
+  }
+  .content { flex: 1; padding: 12px 14px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .bottomnav {
+    display: flex;
+    justify-content: space-around;
+    padding: 10px 6px 12px;
+    border-top: 1px solid var(--line);
+  }
+  .bottomnav .navitem {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    font-size: 9.5px; color: var(--muted);
+  }
+  .bottomnav .navitem.active { color: var(--accent); font-weight: 700; }
+  .navitem .dot { width: 16px; height: 16px; border-radius: 4px; background: var(--wire-fill-2); }
+  .navitem.active .dot { background: var(--accent); }
+
+  /* ── Browser frame (landing page) ───────────────────────── */
+  .browser {
+    width: 100%;
+    max-width: 760px;
+    border: 1.5px solid var(--ink);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .browser-chrome {
+    display: flex; align-items: center; gap: 6px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--wire-fill);
+  }
+  .browser-chrome span { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: 0.5; }
+  .browser-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 26px; background: var(--card); }
+
+  footer.doc-foot {
+    margin-top: 24px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+</style>
+
+<div class="shell">
+
+  <header class="doc-head">
+    <p class="eyebrow">WardrobeMax · UX Wireframes</p>
+    <h1 class="doc-title">Every screen, at a glance</h1>
+    <p class="doc-sub">
+      Low-fidelity structural wireframes for the six primary screens, matched to
+      what's actually built in <code class="mono">frontend/src</code> — real labels
+      and copy, not placeholder text. Boxes represent layout and hierarchy only;
+      final color/type live in <code class="mono">index.css</code>.
+    </p>
+    <nav class="jump" aria-label="Jump to screen">
+      <a href="#landing">Landing</a>
+      <a href="#auth">Auth</a>
+      <a href="#closet">Closet</a>
+      <a href="#stylist">Stylist</a>
+      <a href="#tryon">Try-On</a>
+      <a href="#profile">Profile</a>
+    </nav>
+  </header>
+
+  <!-- ============================================================ -->
+  <!-- 1. LANDING -->
+  <!-- ============================================================ -->
+  <section class="screen" id="landing">
+    <div class="screen-meta">
+      <span class="screen-index">01 / 06</span>
+      <h2 class="screen-name">Landing</h2>
+      <span class="screen-route mono">/</span>
+      <p class="screen-purpose">Public marketing page. Pitches the app and funnels to signup; shows a live wardrobe preview pulled from the real API when reachable.</p>
+      <ul class="screen-notes">
+        <li>Nav swaps CTA for "Go to closet" + avatar once logged in</li>
+        <li>Hero mini-grid + status pill reflect real <span class="mono">getWardrobe()</span>/<span class="mono">checkDb()</span> calls</li>
+        <li>Falls back to a static demo preview if the backend is unreachable</li>
+      </ul>
+    </div>
+    <div class="frame-wrap">
+      <div class="browser">
+        <div class="browser-chrome"><span></span><span></span><span></span></div>
+        <div class="browser-body">
+          <!-- nav -->
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <span style="font-weight:800; font-size:15px;">WardrobeMax</span>
+            <div style="display:flex; gap:18px; font-size:11px; color:var(--muted);">
+              <span>Features</span><span>How it works</span><span>Preview</span>
+            </div>
+            <span class="wf-btn filled">Get started →</span>
+          </div>
+          <!-- hero -->
+          <div style="display:grid; grid-template-columns: 1.1fr 0.9fr; gap:20px; align-items:center;">
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <span class="wf-badge" style="width:fit-content;">AI STYLIST · AR TRY-ON</span>
+              <div class="wf-line" style="width:92%; height:16px;"></div>
+              <div class="wf-line" style="width:70%; height:16px;"></div>
+              <div class="wf-line" style="width:80%; margin-top:6px;"></div>
+              <div class="wf-line" style="width:55%;"></div>
+              <div style="display:flex; gap:10px; margin-top:8px;">
+                <span class="wf-btn filled">Get started →</span>
+                <span class="wf-chip">● Live — 128 items tagged</span>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div class="wf-img" style="aspect-ratio:1;"></div>
+              <div class="wf-img" style="aspect-ratio:1;"></div>
+              <div class="wf-img" style="aspect-ratio:1;"></div>
+              <div class="wf-img" style="aspect-ratio:1;"></div>
+            </div>
+          </div>
+          <!-- how it works (real 3-step sequence -> numbered correctly) -->
+          <div>
+            <span class="eyebrow">How it works</span>
+            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:10px;">
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                <span class="wf-badge" style="width:fit-content;">01</span>
+                <div class="wf-line" style="width:70%;"></div>
+                <div class="wf-line" style="width:90%; height:6px;"></div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                <span class="wf-badge" style="width:fit-content;">02</span>
+                <div class="wf-line" style="width:60%;"></div>
+                <div class="wf-line" style="width:85%; height:6px;"></div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                <span class="wf-badge" style="width:fit-content;">03</span>
+                <div class="wf-line" style="width:65%;"></div>
+                <div class="wf-line" style="width:80%; height:6px;"></div>
+              </div>
+            </div>
+            <p class="note" style="margin:8px 0 0;">numbered — real ordered process (upload → tag → recommend/try-on)</p>
+          </div>
+          <!-- features grid (not sequential -> icon grid, no numbers) -->
+          <div>
+            <span class="eyebrow">Features</span>
+            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:10px;">
+              <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                <div class="wf-img" style="width:26px; height:26px; border-radius:6px;"></div>
+                <div class="wf-line" style="width:80%;"></div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                <div class="wf-img" style="width:26px; height:26px; border-radius:6px;"></div>
+                <div class="wf-line" style="width:75%;"></div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                <div class="wf-img" style="width:26px; height:26px; border-radius:6px;"></div>
+                <div class="wf-line" style="width:85%;"></div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                <div class="wf-img" style="width:26px; height:26px; border-radius:6px;"></div>
+                <div class="wf-line" style="width:70%;"></div>
+              </div>
+            </div>
+            <p class="note" style="margin:8px 0 0;">unordered — no numbering (features aren't a sequence)</p>
+          </div>
+          <!-- CTA band -->
+          <div style="display:flex; align-items:center; justify-content:space-between; padding:16px; border-radius:10px; background:var(--wire-fill);">
+            <div class="wf-line" style="width:45%; height:14px;"></div>
+            <span class="wf-btn filled">Get started →</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 2. AUTH -->
+  <!-- ============================================================ -->
+  <section class="screen" id="auth">
+    <div class="screen-meta">
+      <span class="screen-index">02 / 06</span>
+      <h2 class="screen-name">Auth — Sign up</h2>
+      <span class="screen-route mono">/signup · /login</span>
+      <p class="screen-purpose">Same component renders both modes. Style preference is metadata passed to Supabase Auth at signup, read by a DB trigger.</p>
+      <ul class="screen-notes">
+        <li>Login mode drops name + style-preference fields</li>
+        <li>Password field shows a min-length hint only in signup mode</li>
+        <li>Errors render inline above the submit button, not as a toast</li>
+      </ul>
+    </div>
+    <div class="frame-wrap">
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="topbar"><span>WardrobeMax</span><span></span></div>
+          <div class="content" style="justify-content:center; gap:18px;">
+            <div>
+              <div class="wf-line" style="width:70%; height:20px;"></div>
+              <div class="wf-line" style="width:85%; margin-top:8px;"></div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div>
+                <span class="wf-badge">FULL NAME</span>
+                <div style="height:34px; border:1px solid var(--line); border-radius:8px; margin-top:6px;"></div>
+              </div>
+              <div>
+                <span class="wf-badge">EMAIL ADDRESS</span>
+                <div style="height:34px; border:1px solid var(--line); border-radius:8px; margin-top:6px;"></div>
+              </div>
+              <div>
+                <span class="wf-badge">PASSWORD</span>
+                <div style="height:34px; border:1px solid var(--line); border-radius:8px; margin-top:6px;"></div>
+                <p class="note" style="margin:4px 0 0;">at least 8 characters — signup only</p>
+              </div>
+              <div>
+                <span class="wf-badge">STYLE PREFERENCE</span>
+                <div style="display:flex; gap:6px; margin-top:6px;">
+                  <span class="wf-chip active">Feminine</span>
+                  <span class="wf-chip">Masculine</span>
+                  <span class="wf-chip">No preference</span>
+                </div>
+                <p class="note" style="margin:4px 0 0;">signup only — read from wardrobe + occasion text too</p>
+              </div>
+              <span class="wf-btn filled" style="justify-content:center; padding:12px;">Create Account →</span>
+              <p style="font-size:11px; color:var(--muted); text-align:center; margin:0;">Already have an account? <u>Log in</u></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 3. CLOSET -->
+  <!-- ============================================================ -->
+  <section class="screen" id="closet">
+    <div class="screen-meta">
+      <span class="screen-index">03 / 06</span>
+      <h2 class="screen-name">Closet</h2>
+      <span class="screen-route mono">/closet</span>
+      <p class="screen-purpose">Home screen after login. Owns the wardrobe fetch/refresh so uploads, edits, and deletes all stay in sync across the app.</p>
+      <ul class="screen-notes">
+        <li>"Try on…" toggles pick-mode: tiles become tappable, checkmark replaces edit/delete</li>
+        <li>Heart favorites are session-local (no DB column) — independent of pick-mode</li>
+        <li>Floating FAB opens the upload sheet (camera or file)</li>
+      </ul>
+    </div>
+    <div class="frame-wrap">
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="topbar"><span>WardrobeMax</span><div class="avatar-dot"></div></div>
+          <div class="content">
+            <div>
+              <span class="wf-badge">CURATED FOR YOU</span>
+              <div style="font-weight:700; font-size:13px; margin:4px 0 8px;">Today's Pick</div>
+              <div style="display:flex; gap:8px;">
+                <div class="wf-img" style="width:56px; height:56px; flex-shrink:0;"></div>
+                <div class="wf-img" style="width:56px; height:56px; flex-shrink:0;"></div>
+                <div class="wf-img" style="width:56px; height:56px; flex-shrink:0;"></div>
+                <div class="wf-img" style="width:56px; height:56px; flex-shrink:0;"></div>
+              </div>
+            </div>
+            <div style="display:flex; gap:6px; overflow:hidden;">
+              <span class="wf-chip active">✦ All</span>
+              <span class="wf-chip">shirt</span>
+              <span class="wf-chip">jeans</span>
+              <span class="wf-chip">shoes</span>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <div>
+                <div class="wf-line" style="width:50px; height:6px;"></div>
+                <div style="font-weight:700; font-size:14px; margin-top:4px;">My Wardrobe</div>
+              </div>
+              <span class="wf-btn">Try on…</span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; flex:1;">
+              <div class="wf-img" style="aspect-ratio:0.85; position:relative;">
+                <span class="wf-badge" style="position:absolute; bottom:6px; left:6px;">casual</span>
+                <span style="position:absolute; top:6px; right:6px; font-size:11px;">♡</span>
+                <span style="position:absolute; top:6px; left:6px; font-size:10px; display:flex; gap:3px;">✎ 🗑</span>
+              </div>
+              <div class="wf-img" style="aspect-ratio:0.85; position:relative;">
+                <span class="wf-badge" style="position:absolute; bottom:6px; left:6px;">formal</span>
+                <span style="position:absolute; top:6px; right:6px; font-size:11px; color:#ff4d6d;">♥</span>
+                <span style="position:absolute; top:6px; left:6px; font-size:10px; display:flex; gap:3px;">✎ 🗑</span>
+              </div>
+            </div>
+            <p class="note" style="margin:0;">pick-mode: left icons → ✓ selection circle; heart stays put, click stops propagation</p>
+          </div>
+          <div style="position:relative;">
+            <div style="position:absolute; right:14px; bottom:74px; width:40px; height:40px; border-radius:50%; background:var(--ink); color:var(--card); display:grid; place-items:center; font-size:18px;">+</div>
+          </div>
+          <div class="bottomnav">
+            <div class="navitem active"><div class="dot"></div>Closet</div>
+            <div class="navitem"><div class="dot"></div>Stylist</div>
+            <div class="navitem"><div class="dot"></div>Try-On</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 4. STYLIST -->
+  <!-- ============================================================ -->
+  <section class="screen" id="stylist">
+    <div class="screen-meta">
+      <span class="screen-index">04 / 06</span>
+      <h2 class="screen-name">Stylist</h2>
+      <span class="screen-route mono">/stylist</span>
+      <p class="screen-purpose">Chat interface for occasion-based outfit recommendations, backed by <span class="mono">POST /api/chat/recommend</span>.</p>
+      <ul class="screen-notes">
+        <li>Empty state shows example occasion pills instead of a blank box</li>
+        <li>Outfit thumbnails resolve wardrobe item ids returned by the model</li>
+        <li>"Visualize on me" hands the outfit off to Try-On via router state</li>
+      </ul>
+    </div>
+    <div class="frame-wrap">
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="topbar"><span>WardrobeMax</span><div class="avatar-dot"></div></div>
+          <div class="content">
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              <span class="wf-chip">Job interview</span>
+              <span class="wf-chip">Date night</span>
+              <span class="wf-chip">Weekend hike</span>
+            </div>
+            <p class="note" style="margin:0;">intro (empty) state — example prompts, no messages yet</p>
+            <div style="display:flex; justify-content:flex-end;">
+              <div style="background:var(--wire-fill); border-radius:12px 12px 2px 12px; padding:8px 12px; font-size:12px;">Job interview</div>
+            </div>
+            <div style="display:flex; gap:8px; align-items:flex-start;">
+              <div style="width:22px; height:22px; border-radius:50%; background:var(--ink); flex-shrink:0;"></div>
+              <div style="background:var(--card); border:1px solid var(--line); border-radius:2px 12px 12px 12px; padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
+                <div class="wf-line" style="width:150px;"></div>
+                <div class="wf-line" style="width:110px; height:6px;"></div>
+                <div style="display:flex; gap:6px;">
+                  <div class="wf-img" style="width:38px; height:38px;"></div>
+                  <div class="wf-img" style="width:38px; height:38px;"></div>
+                  <div class="wf-img" style="width:38px; height:38px;"></div>
+                </div>
+                <span class="wf-btn" style="font-size:10px; padding:5px 10px;">✨ Visualize on me</span>
+              </div>
+            </div>
+            <div style="flex:1;"></div>
+            <div style="height:36px; border:1px solid var(--line); border-radius:20px; display:flex; align-items:center; padding:0 12px; font-size:11px; color:var(--muted); gap:8px;">
+              <span style="flex:1;">e.g. job interview, date night, gym…</span>
+              <span>➤</span>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="navitem"><div class="dot"></div>Closet</div>
+            <div class="navitem active"><div class="dot"></div>Stylist</div>
+            <div class="navitem"><div class="dot"></div>Try-On</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 5. TRY-ON -->
+  <!-- ============================================================ -->
+  <section class="screen" id="tryon">
+    <div class="screen-meta">
+      <span class="screen-index">05 / 06</span>
+      <h2 class="screen-name">Try-On</h2>
+      <span class="screen-route mono">/try-on</span>
+      <p class="screen-purpose">Virtual fitting room. Composites the selected garments onto an uploaded photo via the CatVTON model on Modal.</p>
+      <ul class="screen-notes">
+        <li>Photo stage capped at 480px / 70vh — fixed after it overflowed on wide screens</li>
+        <li>Reachable from Stylist ("Visualize on me") or Closet ("Try on…" pick-mode)</li>
+        <li>Pose controls are stubbed, marked "Coming soon"</li>
+      </ul>
+    </div>
+    <div class="frame-wrap">
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="content" style="padding:0;">
+            <div style="background:#1b1b1b; color:#eee; border-radius:0 0 16px 16px; padding:12px; display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-weight:700; font-size:13px;">WardrobeMax</span>
+                <span class="wf-badge" style="background:rgba(255,255,255,0.12); color:#8be6ba;">VIRTUAL TRY-ON</span>
+              </div>
+              <div class="wf-img" style="aspect-ratio:3/4; max-width:230px; margin:0 auto; background:#2a2a2a;"></div>
+              <p class="note" style="text-align:center; margin:0;">max-width 480px · max-height 70vh · aspect-ratio 3:4</p>
+              <span class="wf-btn" style="border-color:#eee; color:#eee; align-self:center;">⇧ Change photo</span>
+              <div style="display:flex; justify-content:center; gap:20px; padding:4px 0; opacity:0.5;">
+                <span>🔍+</span><span>🔍−</span><span>↺</span><span>🚶</span>
+              </div>
+            </div>
+            <div style="padding:12px 14px; display:flex; flex-direction:column; gap:10px;">
+              <span class="wf-badge" style="width:fit-content;">ITEMS TO TRY ON</span>
+              <div style="display:flex; gap:8px;">
+                <div class="wf-img" style="width:44px; height:44px;"></div>
+                <div class="wf-img" style="width:44px; height:44px;"></div>
+              </div>
+              <span class="wf-btn filled" style="justify-content:center; padding:12px;">✨ Try on outfit</span>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="navitem"><div class="dot"></div>Closet</div>
+            <div class="navitem"><div class="dot"></div>Stylist</div>
+            <div class="navitem active"><div class="dot"></div>Try-On</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- 6. PROFILE -->
+  <!-- ============================================================ -->
+  <section class="screen" id="profile">
+    <div class="screen-meta">
+      <span class="screen-index">06 / 06</span>
+      <h2 class="screen-name">Profile</h2>
+      <span class="screen-route mono">/profile</span>
+      <p class="screen-purpose">Reachable from the avatar menu. The only editable field today is style preference, via <span class="mono">PATCH /api/users/me</span>.</p>
+      <ul class="screen-notes">
+        <li>Same pill pattern as signup, pre-filled with the current value</li>
+        <li>Save shows a transient "Saved" confirmation, then reverts to idle</li>
+      </ul>
+    </div>
+    <div class="frame-wrap">
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="topbar"><span>WardrobeMax</span><div class="avatar-dot"></div></div>
+          <div class="content">
+            <div style="font-weight:700; font-size:16px;">Edit profile</div>
+            <div>
+              <span class="wf-badge">STYLE PREFERENCE</span>
+              <div style="display:flex; gap:6px; margin-top:6px;">
+                <span class="wf-chip">Feminine</span>
+                <span class="wf-chip active">Masculine</span>
+                <span class="wf-chip">No preference</span>
+              </div>
+            </div>
+            <span class="wf-btn filled" style="justify-content:center; padding:12px; width:fit-content;">Save changes</span>
+            <p class="note" style="margin:0;">on success → "✓ Saved" chip, fades after a few seconds</p>
+          </div>
+          <div class="bottomnav">
+            <div class="navitem"><div class="dot"></div>Closet</div>
+            <div class="navitem"><div class="dot"></div>Stylist</div>
+            <div class="navitem"><div class="dot"></div>Try-On</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="doc-foot">
+    WardrobeMax — structural wireframes, generated from the live component tree in <span class="mono">frontend/src</span>. Not final visual design; see the running app for color/type/motion.
+  </footer>
+
+</div>

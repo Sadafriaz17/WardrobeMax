@@ -17,6 +17,7 @@
 import { useState, useRef } from 'react'
 import { Plus, X, Camera, ImagePlus } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
+import CameraCapture from './CameraCapture.jsx'
 import { uploadItem } from '../services/api.js'
 
 // ── Tag chip colors by field ──────────────────────────────────────────────────
@@ -33,9 +34,9 @@ export default function UploadButton({ onUploaded }) {
   const [result,     setResult]     = useState(null)  // WardrobeItem | null
   const [error,      setError]      = useState(null)
   const [previewUrl, setPreviewUrl] = useState(null)  // blob URL for preview
+  const [cameraOpen, setCameraOpen] = useState(false)
 
-  const cameraInputRef = useRef(null)
-  const fileInputRef   = useRef(null)
+  const fileInputRef = useRef(null)
 
   function resetModal() {
     setLoading(false)
@@ -97,17 +98,7 @@ export default function UploadButton({ onUploaded }) {
         <Plus size={26} strokeWidth={2} aria-hidden="true" />
       </button>
 
-      {/* ── Hidden file inputs ───────────────────────────────────────────── */}
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        style={{ display: 'none' }}
-        onChange={onInputChange}
-        aria-hidden="true"
-        tabIndex={-1}
-      />
+      {/* ── Hidden file input (file-picker path) ────────────────────────── */}
       <input
         ref={fileInputRef}
         type="file"
@@ -147,7 +138,7 @@ export default function UploadButton({ onUploaded }) {
                 <button
                   id="upload-camera-btn"
                   className="upload-action-btn"
-                  onClick={() => cameraInputRef.current?.click()}
+                  onClick={() => setCameraOpen(true)}
                 >
                   <Camera size={28} strokeWidth={1.5} />
                   Take Photo
@@ -202,7 +193,7 @@ export default function UploadButton({ onUploaded }) {
                 )}
 
                 {error && (
-                  <div style={{ marginTop: 12, color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+                  <div style={{ marginTop: 12, color: '#fff', fontSize: 13, background: '#c82828', padding: '8px 12px', borderRadius: 8 }}>
                     {error}
                   </div>
                 )}
@@ -225,19 +216,30 @@ export default function UploadButton({ onUploaded }) {
                 >
                   <ItemImage
                     src={result.image_url}
-                    alt={`${result.color} ${result.type}`}
-                    monogram={result.type.slice(0, 2).toUpperCase()}
+                    alt={result.type ? `${result.color} ${result.type}` : 'New item'}
+                    monogram={(result.type || '?').slice(0, 2).toUpperCase()}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 </div>
 
-                {/* Tag chips */}
-                <div className="tag-chips">
-                  <span className={TAG_CLASSES.type}>{result.type}</span>
-                  <span className={TAG_CLASSES.color}>{result.color}</span>
-                  <span className={TAG_CLASSES.formality}>{result.formality}</span>
-                  <span className={TAG_CLASSES.season}>{result.season}</span>
-                </div>
+                {/* Tags aren't known yet if the item is still being tagged
+                    in the background (status='processing', worker hasn't
+                    finished) -- only render chips once they're real. */}
+                {result.status === 'processing' ? (
+                  <div style={{ textAlign: 'center' }}>
+                    <span className="spinner spinner-camel" aria-hidden="true" />
+                    <p style={{ marginTop: 12, fontSize: 14, color: 'var(--ink-2)', fontStyle: 'italic' }}>
+                      Tagging in the background — it'll finish in your closet.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="tag-chips">
+                    <span className={TAG_CLASSES.type}>{result.type}</span>
+                    <span className={TAG_CLASSES.color}>{result.color}</span>
+                    <span className={TAG_CLASSES.formality}>{result.formality}</span>
+                    <span className={TAG_CLASSES.season}>{result.season}</span>
+                  </div>
+                )}
 
                 {/* Add button */}
                 <button
@@ -252,6 +254,15 @@ export default function UploadButton({ onUploaded }) {
             )}
           </div>
         </div>
+      )}
+
+      {/* ── Live camera capture ─────────────────────────────────────────── */}
+      {cameraOpen && (
+        <CameraCapture
+          facingMode="environment"
+          onCapture={(file) => { setCameraOpen(false); handleFile(file) }}
+          onClose={() => setCameraOpen(false)}
+        />
       )}
     </>
   )

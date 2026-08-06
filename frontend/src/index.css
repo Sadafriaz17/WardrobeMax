@@ -1,25 +1,29 @@
+/* @import rules must appear at the very top of the stylesheet,
+   before any other rules (per the CSS spec). */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+
 /* ============================================================
    WardrobeMax Design System
-   Theme: light gray / white / black + electric green
+   Theme: dark charcoal/brown + warm gold (Virtual Closet Hub)
    Type: Space Grotesk (display) + Inter (body)
    ============================================================ */
 
 /* ── Tokens ─────────────────────────────────────────────── */
 :root {
   /* Palette */
-  --bg:          #e8e8e8;
-  --bg-2:        #dedede;
-  --bg-3:        #d2d2d2;
-  --surface:     #ffffff;
-  --surface-2:   #f4f4f4;
-  --surface-3:   #e9e9e9;
-  --ink:         #141414;
-  --ink-2:       #6e6e6e;
-  --ink-3:       #a8a8a8;
-  --green:       #00d066;
-  --green-light: #00e676;
-  --green-dark:  #00a955;
-  --green-soft:  rgba(0, 208, 102, 0.12);
+  --bg:          #17130f;
+  --bg-2:        #201a14;
+  --bg-3:        #2b2420;
+  --surface:     #1c1712;
+  --surface-2:   #221c16;
+  --surface-3:   #282019;
+  --ink:         #f3ece2;
+  --ink-2:       rgba(243, 236, 226, 0.7);
+  --ink-3:       rgba(243, 236, 226, 0.45);
+  --green:       #d8a862;
+  --green-light: #f0d9a8;
+  --green-dark:  #c9a24b;
+  --green-soft:  rgba(216, 168, 98, 0.12);
 
   /* Legacy aliases — inline styles reference these names */
   --cream:       var(--bg);
@@ -32,17 +36,19 @@
   --blush-2:     var(--surface-3);
 
   /* Glass surfaces */
-  --glass-bg:      rgba(255, 255, 255, 0.82);
-  --glass-bg-2:    rgba(255, 255, 255, 0.94);
-  --glass-border:  rgba(20, 20, 20, 0.08);
-  --glass-shadow:  0 8px 32px rgba(20, 20, 20, 0.10);
-  --glass-blur:    blur(20px);
+  --glass-bg:      rgba(28, 23, 18, 0.86);
+  --glass-bg-2:    rgba(34, 28, 22, 0.94);
+  --glass-border:  rgba(255, 255, 255, 0.1);
+  --glass-shadow:  0 8px 32px rgba(0, 0, 0, 0.35);
+  --glass-blur:    blur(24px);
 
-  /* Dark glass (try-on screen) */
-  --dark-bg:       #161616;
-  --dark-surface:  #202020;
+  /* Dark glass (try-on screen) -- same family as the main tokens now
+     that the whole app is dark; kept as distinct names since existing
+     rules already reference them, just no longer a special case. */
+  --dark-bg:       #161210;
+  --dark-surface:  #1c1712;
   --dark-border:   rgba(255, 255, 255, 0.12);
-  --dark-glass:    rgba(32, 32, 32, 0.86);
+  --dark-glass:    rgba(28, 23, 18, 0.86);
 
   /* Radii */
   --r-pill:   999px;
@@ -52,11 +58,14 @@
   --r-modal:  24px;
   --r-bubble: 18px;
 
-  /* Shadows */
-  --shadow-sm:  0 2px 8px rgba(20, 20, 20, 0.06);
-  --shadow-md:  0 8px 24px rgba(20, 20, 20, 0.10);
-  --shadow-lg:  0 16px 48px rgba(20, 20, 20, 0.14);
-  --shadow-fab: 0 8px 28px rgba(20, 20, 20, 0.30);
+  /* Shadows -- pure black at higher opacity than the old light theme used,
+     since a near-black shadow color barely reads against a near-black
+     surface/bg pair otherwise. Matches the Hub design's own panel shadows
+     (e.g. 0 24px 64px rgba(0,0,0,0.45)). */
+  --shadow-sm:  0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-md:  0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg:  0 16px 48px rgba(0, 0, 0, 0.45);
+  --shadow-fab: 0 8px 28px rgba(0, 0, 0, 0.5);
 
   /* Spacing */
   --sp-xs: 4px;
@@ -81,6 +90,198 @@
   :root { --shell-max: 1200px; }
 }
 
+/* ── Room-page zone tokens (extracted from ClosetHub.jsx) ───── */
+:root {
+  --surface-wood:      #2b2420;
+  --surface-wood-2:    #221c16;
+  --surface-wood-3:    #1e1811;
+  --surface-wood-light:#3a3128;
+  --surface-taupe:     rgba(20, 16, 12, 0.32);
+  --surface-taupe-2:   rgba(20, 16, 12, 0.5);
+  --surface-taupe-solid:#2a221c;
+  --surface-glass:     rgba(28, 23, 18, 0.86);
+  --surface-glass-2:   rgba(34, 28, 22, 0.94);
+  --text-warm-white:   rgba(240, 217, 168, 0.12);
+  --accent-gold:       #d8a862;
+  --accent-gold-light: #f0d9a8;
+  --accent-gold-dark:  #c9a24b;
+  --ink-shadow:        rgba(10, 8, 6, 0.3);
+  --vignette:          radial-gradient(120% 90% at 50% 0%, var(--surface-wood) 0%, var(--bg) 60%, #0f0c09 100%);
+}
+
+/* ── Light theme override — Closet / Stylist / Try-On / Outfits /
+   Edit Profile / shared bottom nav ───────────────────────────
+   Scoped to .app-shell only. Room (ClosetHub.jsx, no shell wrapper)
+   and the landing page (also no shell wrapper) fall outside this
+   selector and keep the original dark tokens defined above untouched.
+   Every color-bearing custom property that any CSS rule under
+   .app-shell resolves to is re-pointed here; nothing is duplicated
+   as raw hex in individual component files. */
+.app-shell {
+  --bg:            #f3ecdc;
+  --bg-2:          #ece0c9;
+  --bg-3:          #ddc9a3;
+  --surface:       #faf6ec;
+  --surface-2:     #f3ecdc;
+  --surface-3:     #e8dcc0;
+  --ink:           #2b2118;
+  --ink-2:         rgba(43, 33, 24, 0.68);
+  --ink-3:         rgba(43, 33, 24, 0.45);
+
+  --green:         #b07e33;
+  --green-light:   #d9a758;
+  --green-dark:    #8a5f22;
+  --green-soft:    rgba(176, 126, 51, 0.14);
+
+  --glass-bg:      rgba(251, 248, 241, 0.86);
+  --glass-bg-2:    rgba(243, 236, 219, 0.94);
+  --glass-border:  rgba(43, 33, 24, 0.1);
+  --glass-shadow:  0 8px 32px rgba(120, 95, 55, 0.16);
+
+  --shadow-sm:     0 2px 8px rgba(70, 52, 28, 0.10);
+  --shadow-md:     0 8px 24px rgba(70, 52, 28, 0.12);
+  --shadow-lg:     0 16px 48px rgba(70, 52, 28, 0.16);
+  --shadow-fab:    0 8px 28px rgba(70, 52, 28, 0.22);
+
+  /* Room-zone tokens also read inside app-shell pages (e.g. Edit
+     Profile's --accent-gold, several card/glass rules shared with
+     the Room styles) — re-pointed here so those pages go light
+     without touching the Room's own values above. */
+  --surface-wood:      #f3ecdc;
+  --surface-wood-2:    #ecdfc4;
+  --surface-wood-3:    #e2d0ac;
+  --surface-wood-light:#f8f2e4;
+  --surface-taupe:     rgba(120, 95, 60, 0.08);
+  --surface-taupe-2:   rgba(120, 95, 60, 0.14);
+  --surface-taupe-solid:#efe6d2;
+  --surface-glass:     rgba(251, 248, 241, 0.86);
+  --surface-glass-2:   rgba(243, 236, 219, 0.94);
+  --text-warm-white:   rgba(216, 168, 98, 0.14);
+  --accent-gold:       #b07e33;
+  --accent-gold-light: #d9a758;
+  --accent-gold-dark:  #8a5f22;
+  --ink-shadow:        rgba(70, 52, 28, 0.14);
+}
+
+/* Explicit background pins for the elements that read the
+   surface-wood/-2/-3 chain as a full-bleed panel background
+   (try-on screen + card, chat bubbles, pick tiles, history cards,
+   upload rows). Pinned directly to the reference cream swatch
+   (#f3ecdc family) with a selector specific enough to always win,
+   instead of relying purely on the variable chain — this is what
+   was rendering as a saturated gold block before. Room and the
+   landing page don't use the .app-shell prefix, so they're
+   unaffected. */
+.app-shell .tryon-screen,
+.app-shell .pick-tile,
+.app-shell .bubble-bot,
+.app-shell .tryon-empty,
+.app-shell .photo-upload-row,
+.app-shell .tryon-action-area,
+.app-shell .tryon-history-card {
+  background: #f3ecdc;
+}
+.app-shell .tryon-card {
+  background: #faf6ec;
+}
+.app-shell .pick-tile {
+  border-color: #ecdfc4;
+}
+.app-shell .photo-upload-btn {
+  background: #ecdfc4;
+}
+.app-shell .photo-upload-btn:hover {
+  background: #f3ecdc;
+}
+
+/* ── Ambient glow utilities ──────────────────────────────── */
+.ambient-glow {
+  position: relative;
+}
+.ambient-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 0%, var(--text-warm-white) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ambient-glow-soft {
+  position: relative;
+}
+.ambient-glow-soft::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 30%, rgba(216, 168, 98, 0.08) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Vignette overlay ─────────────────────────────────────── */
+.vignette {
+  position: relative;
+}
+.vignette::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(10, 8, 6, 0.4) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* ── 3D scroll + pop-up animation (Landing page) ─────────── */
+@media (prefers-reduced-motion: no-preference) {
+  .landing-section {
+    perspective: 1200px;
+    transform-style: preserve-3d;
+  }
+
+  .landing-section-title.revealed {
+    animation: pop-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .landing-step.revealed {
+    animation: pop-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .landing-doorway-card.revealed {
+    animation: pop-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .landing-cta-band.revealed h2,
+  .landing-cta-band.revealed p,
+  .landing-cta-band.revealed .btn-primary {
+    animation: pop-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-section-title.revealed,
+  .landing-step.revealed,
+  .landing-doorway-card.revealed,
+  .landing-cta-band.revealed h2,
+  .landing-cta-band.revealed p,
+  .landing-cta-band.revealed .btn-primary {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.94) rotateX(2deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateX(0deg);
+  }
+}
+
 /* ── Reset ──────────────────────────────────────────────── */
 *,
 *::before,
@@ -92,6 +293,10 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Landing page's #how-it-works anchor jump would otherwise land
+     partly hidden under the fixed .landing-nav bar. */
+  scroll-padding-top: 84px;
+  scroll-behavior: smooth;
 }
 
 html,
@@ -99,6 +304,16 @@ body,
 #root {
   width: 100%;
   min-height: 100vh;
+  /* Prevent a horizontal scrollbar / rubber-band gap from the hero's
+     scroll-driven scale/translate transforms. */
+  overflow-x: hidden;
+}
+
+html,
+body {
+  /* Background on <html> too (not just <body>) so mobile Safari's
+     overscroll bounce shows the theme color instead of flashing white. */
+  background: var(--bg);
 }
 
 body {
@@ -108,6 +323,19 @@ body {
   background: var(--bg);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+}
+
+/* .app-shell caps its own width and centers itself, so on any
+   viewport wider than that cap, the raw <body> background shows
+   as bars down both sides. body's own --bg only resolves the root
+   (dark) value since the light override lives on .app-shell, not
+   on body — so pin body/html to the same cream directly whenever
+   an app-shell page is mounted. Room and the landing page render
+   straight under body with no .app-shell wrapper, so this has no
+   effect on either of them. */
+html:has(.app-shell),
+body:has(.app-shell) {
+  background: #f3ecdc;
 }
 
 button {
@@ -120,6 +348,11 @@ button {
 img {
   display: block;
   max-width: 100%;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
 }
 
 input, textarea {
@@ -203,11 +436,11 @@ input, textarea {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: var(--ink);
+  background: var(--green);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--surface);
+  color: var(--ink);
   font-size: 14px;
   font-weight: 700;
   font-family: 'Space Grotesk', sans-serif;
@@ -234,7 +467,7 @@ input, textarea {
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   border-top: 1px solid var(--glass-border);
-  box-shadow: 0 -4px 24px rgba(20, 20, 20, 0.06);
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.3);
 }
 
 .nav-btn {
@@ -242,7 +475,7 @@ input, textarea {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 8px 20px;
+  padding: 8px 14px;
   border-radius: var(--r-pill);
   color: var(--ink-3);
   transition: color 0.2s var(--ease-out), background 0.2s var(--ease-out);
@@ -260,7 +493,7 @@ input, textarea {
 }
 .nav-btn:hover:not(.active) {
   color: var(--ink-2);
-  background: rgba(20, 20, 20, 0.04);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 /* Active dot indicator */
@@ -292,6 +525,10 @@ input, textarea {
   padding: var(--sp-sm) var(--sp-md);
   scrollbar-width: none;
   -ms-overflow-style: none;
+  background: var(--surface-taupe);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--glass-border);
 }
 .chip-row::-webkit-scrollbar { display: none; }
 
@@ -319,7 +556,7 @@ input, textarea {
   background: var(--ink);
   border-color: var(--ink);
   color: var(--surface);
-  box-shadow: 0 2px 8px rgba(20, 20, 20, 0.22);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
 }
 
 /* ── Item Tile (wardrobe grid cell) ─────────────────────── */
@@ -335,7 +572,7 @@ input, textarea {
 }
 .item-tile:hover {
   transform: translateY(-3px) scale(1.01);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-md), 0 0 24px rgba(216, 168, 98, 0.15);
 }
 .item-tile:active {
   transform: scale(0.97);
@@ -357,9 +594,9 @@ input, textarea {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--ink);
-  border: 1px solid rgba(20, 20, 20, 0.08);
+  background: rgba(28, 23, 18, 0.9);
+  color: #f3ecdc;
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 /* Heart overlay (favorite) — top-right, like the reference */
@@ -370,11 +607,11 @@ input, textarea {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(20, 20, 20, 0.06);
+  background: rgba(196, 189, 173, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   display: grid;
   place-items: center;
-  color: var(--ink-2);
+  color: #f3ecdc;
   transition: all 0.18s var(--ease-out);
   cursor: pointer;
 }
@@ -420,9 +657,9 @@ input, textarea {
   height: 88px;
   border-radius: var(--r-tile);
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--surface-wood-2);
   box-shadow: var(--shadow-sm);
-  border: 2px solid var(--surface);
+  border: 2px solid var(--surface-wood);
   transition: transform 0.2s var(--ease-out);
 }
 .pick-tile:hover { transform: scale(1.04); }
@@ -445,6 +682,11 @@ input, textarea {
   align-items: center;
   justify-content: space-between;
   padding: var(--sp-md) var(--sp-md) 0;
+  background: var(--surface-taupe);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  margin: 0;
+  border-bottom: 1px solid var(--glass-border);
 }
 .section-title {
   font-family: 'Space Grotesk', sans-serif;
@@ -460,6 +702,10 @@ input, textarea {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   padding: var(--sp-sm) var(--sp-md) var(--sp-md);
+  background: var(--surface-taupe-2);
+  border-radius: var(--r-card);
+  margin: 0 var(--sp-md) var(--sp-md);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
 }
 
 @media (min-width: 641px) {
@@ -510,7 +756,7 @@ input, textarea {
 }
 .fab:hover {
   transform: scale(1.08);
-  box-shadow: 0 12px 36px rgba(20, 20, 20, 0.40);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.40);
 }
 .fab:active { transform: scale(0.95); }
 
@@ -523,7 +769,7 @@ input, textarea {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(20, 20, 20, 0.45);
+  background: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   display: flex;
@@ -629,7 +875,7 @@ input, textarea {
   border: none;
   transition: opacity 0.18s, transform 0.18s var(--ease-out), box-shadow 0.18s;
   width: 100%;
-  box-shadow: 0 6px 18px rgba(20, 20, 20, 0.22);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
 }
 .btn-primary:hover  { opacity: 0.9; transform: translateY(-1px); }
 .btn-primary:active { transform: scale(0.97); }
@@ -664,14 +910,14 @@ input, textarea {
 .spinner {
   width: 20px;
   height: 20px;
-  border: 2.5px solid rgba(255, 255, 255, 0.3);
+  border: 2.5px solid rgba(23, 19, 15, 0.25);
   border-top-color: var(--surface);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
   display: inline-block;
 }
 .spinner-camel {
-  border-color: rgba(0, 208, 102, 0.2);
+  border-color: rgba(216, 168, 98, 0.2);
   border-top-color: var(--green);
 }
 @keyframes spin {
@@ -684,6 +930,109 @@ input, textarea {
   flex-direction: column;
   height: calc(100vh - 64px - 76px);
   position: relative;
+}
+
+/* Chat header — history + new chat buttons */
+.chat-header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+  padding: var(--sp-sm) var(--sp-md);
+  border-bottom: 1px solid var(--glass-border);
+  background: var(--surface-taupe);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  flex-shrink: 0;
+}
+.chat-header-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--bg-3);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.18s var(--ease-out);
+  cursor: pointer;
+}
+.chat-header-btn:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+/* Chat history overlay panel */
+.chat-history-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-md);
+  animation: fade-in 0.2s var(--ease-out);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.chat-history-overlay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sp-md);
+}
+.chat-history-overlay-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-sm);
+  text-align: center;
+  padding: var(--sp-xl) var(--sp-md);
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.chat-history-overlay-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+.chat-history-overlay-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-md);
+  padding-right: 44px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-history-overlay-item-date {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.chat-history-overlay-item-preview {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-history-overlay-item-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-transform: capitalize;
 }
 
 .messages-list {
@@ -733,9 +1082,9 @@ input, textarea {
   border-bottom-right-radius: 4px;
 }
 .bubble-bot {
-  background: var(--surface);
+  background: var(--surface-wood-2);
   color: var(--ink);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--surface-glass);
   border-bottom-left-radius: 4px;
   box-shadow: var(--shadow-sm);
 }
@@ -745,6 +1094,62 @@ input, textarea {
   color: var(--ink-2);
   line-height: 1.5;
   margin-bottom: var(--sp-sm);
+}
+
+/* Streaming cursor effect — a blinking block at the end of streamed text */
+.bot-reasoning.streaming::after {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 1.2em;
+  background: var(--ink-2);
+  margin-left: 2px;
+  animation: blink 1s step-end infinite;
+  vertical-align: bottom;
+}
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+/* Structured outfit labels (Top, Bottom, Shoes, Accessories) */
+.outfit-labels {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: var(--sp-sm) 0;
+}
+.outfit-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.outfit-label .label-name {
+  font-weight: 700;
+  color: var(--ink);
+  min-width: 80px;
+  text-transform: capitalize;
+}
+.outfit-label .label-value {
+  color: var(--ink-2);
+  flex: 1;
+}
+
+/* "Why it works" callout */
+.why-it-works {
+  margin-top: var(--sp-sm);
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-radius: var(--r-bubble);
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.why-it-works::before {
+  content: "Why it works: ";
+  font-weight: 700;
+  color: var(--ink);
 }
 
 /* Outfit thumbnails in bot reply */
@@ -789,13 +1194,84 @@ input, textarea {
 }
 .visualize-btn:hover { opacity: 0.85; transform: translateY(-1px); }
 
+/* Bot action buttons (Visualize + Regenerate) */
+.bot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-sm);
+  margin-top: var(--sp-sm);
+}
+.regenerate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  border: 1.5px solid var(--bg-3);
+  transition: opacity 0.18s, transform 0.18s var(--ease-out);
+}
+.regenerate-btn:hover { opacity: 0.85; transform: translateY(-1px); }
+
+/* Color palette picker (§5) */
+.palette-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+.palette-picker-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.palette-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-sm);
+}
+.palette-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--bg-3);
+  cursor: pointer;
+  transition: border-color 0.18s, transform 0.18s var(--ease-out);
+}
+.palette-chip:hover { border-color: var(--green); transform: translateY(-1px); }
+.palette-chip.selected {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+.palette-swatches {
+  display: flex;
+  gap: 3px;
+}
+.palette-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.palette-chip-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
 /* Chat input bar */
 .chat-input-bar {
   padding: var(--sp-sm) var(--sp-md);
   border-top: 1px solid var(--glass-border);
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface-taupe);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   display: flex;
   gap: var(--sp-sm);
   align-items: center;
@@ -850,6 +1326,7 @@ input, textarea {
   align-items: center;
   justify-content: center;
   color: var(--green);
+  box-shadow: 0 0 24px rgba(216, 168, 98, 0.2);
 }
 .chat-intro h2 {
   font-family: 'Space Grotesk', sans-serif;
@@ -871,14 +1348,14 @@ input, textarea {
   display: flex;
   flex-direction: column;
   gap: var(--sp-md);
+  background: var(--surface-wood);
 }
 
 .tryon-card {
-  background: var(--dark-surface);
+  background: linear-gradient(180deg, var(--surface-wood) 0%, var(--surface-wood-2) 100%);
   border-radius: var(--r-card);
   overflow: hidden;
-  border: 1px solid var(--dark-border);
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.30);
+  box-shadow: var(--shadow-md), 0 0 60px rgba(216, 168, 98, 0.06);
 }
 
 .tryon-card-header {
@@ -886,13 +1363,16 @@ input, textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  background: var(--surface-taupe);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .tryon-wordmark {
   font-family: 'Space Grotesk', sans-serif;
   font-weight: 700;
   font-size: 18px;
-  color: var(--surface);
+  color: var(--ink);
   letter-spacing: -0.3px;
 }
 .tryon-wordmark em {
@@ -905,7 +1385,7 @@ input, textarea {
   border-radius: var(--r-chip);
   background: var(--green-soft);
   border: 1px solid rgba(0, 208, 102, 0.35);
-  color: var(--green-light);
+  color: var(--green-dark);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -928,17 +1408,18 @@ input, textarea {
   border-radius: var(--r-tile);
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  background: var(--dark-bg);
-  border: 2px dashed var(--dark-border);
+  background: var(--surface-glass-2);
+  border: 2px solid var(--bg-3);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   transition: border-color 0.2s;
+  box-shadow: 0 0 40px rgba(216, 168, 98, 0.06), inset 0 0 30px rgba(20, 16, 12, 0.3);
 }
 .photo-stage.has-image {
   border-style: solid;
-  border-color: var(--dark-border);
+  border-color: var(--bg-3);
 }
 .photo-stage img {
   width: 100%;
@@ -958,7 +1439,7 @@ input, textarea {
 }
 .photo-stage-placeholder p {
   font-size: 13px;
-  color: var(--surface);
+  color: var(--ink-2);
   opacity: 0.6;
 }
 
@@ -989,9 +1470,9 @@ input, textarea {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--dark-border);
-  color: var(--surface);
+  background: var(--surface-2);
+  border: 1px solid var(--bg-3);
+  color: var(--ink-2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1019,15 +1500,16 @@ input, textarea {
 
 /* No outfit selected state */
 .tryon-empty {
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface-wood-2) 0%, var(--surface-wood-3) 100%);
   border-radius: var(--r-card);
   padding: var(--sp-xl) var(--sp-lg);
   text-align: center;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--surface-taupe);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--sp-md);
+  box-shadow: var(--shadow-md);
 }
 .tryon-empty p {
   font-size: 14px;
@@ -1039,7 +1521,12 @@ input, textarea {
 .photo-upload-row {
   padding: 0 var(--sp-md) var(--sp-sm);
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-sm);
+  background: var(--surface-wood-2);
+  margin: 0 calc(-1 * var(--sp-md));
+  padding-left: var(--sp-md);
+  padding-right: var(--sp-md);
 }
 .photo-upload-btn {
   display: inline-flex;
@@ -1047,23 +1534,27 @@ input, textarea {
   gap: 6px;
   padding: 9px 16px;
   border-radius: var(--r-pill);
-  border: 1.5px solid var(--dark-border);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--surface);
+  border: 1.5px solid var(--bg-3);
+  background: var(--surface-wood-3);
+  color: var(--ink-2);
   font-size: 12px;
   font-weight: 600;
   transition: all 0.18s;
   opacity: 0.85;
 }
 .photo-upload-btn:hover {
-  background: rgba(255, 255, 255, 0.10);
-  border-color: var(--green);
-  color: var(--green-light);
+  background: var(--surface-wood);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold-light);
   opacity: 1;
 }
 
 .tryon-action-area {
   padding: 0 var(--sp-md) var(--sp-md);
+  background: var(--surface-wood-2);
+  margin: 0 calc(-1 * var(--sp-md));
+  padding-left: var(--sp-md);
+  padding-right: var(--sp-md);
 }
 
 /* ── Animations ──────────────────────────────────────────── */
@@ -1082,8 +1573,27 @@ input, textarea {
   to   { transform: scale(1);    opacity: 1; }
 }
 
+/* Page-level enter transition -- one shared animation applied everywhere a
+   route change swaps in a whole new page (AppShell pages, the Hub, Auth,
+   Landing), so navigating never hard-cuts. Slightly more perceptible than a
+   plain opacity fade (a little upward motion) without being showy. */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.page-transition {
+  animation: page-in 0.38s var(--ease-out) both;
+}
+/* Opacity-only variant -- for pages with a position:fixed descendant (e.g.
+   Landing's fixed nav), since animating `transform` on an ancestor creates a
+   new containing block and would briefly detach a fixed child from the
+   viewport, making it slide with the page instead of staying pinned. */
+.page-fade {
+  animation: fade-in 0.4s var(--ease-out) both;
+}
+
 .app-content > * {
-  animation: fade-in 0.25s var(--ease-out);
+  animation: page-in 0.38s var(--ease-out) both;
 }
 
 /* ── Utility Classes ─────────────────────────────────────── */
@@ -1115,642 +1625,609 @@ input, textarea {
 ::-webkit-scrollbar-thumb { background: var(--bg-3); border-radius: 4px; }
 
 /* ============================================================
-   Landing Page Styles
+   Landing Page Styles — Virtual Closet room hero
    ============================================================ */
 
 /* Container helper */
-.lp-container {
+.landing-container {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 0 var(--sp-lg);
-}
-@media (max-width: 640px) {
-  .lp-container { padding: 0 var(--sp-md); }
+  padding: 0 clamp(20px, 5vw, 64px);
 }
 
 /* ── Landing Nav ─────────────────────────────────────────── */
-.lp-nav {
+.landing-nav {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   z-index: 100;
-  height: 64px;
-  display: flex;
-  align-items: center;
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border-bottom: 1px solid var(--glass-border);
-}
-.lp-nav-inner {
-  width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 var(--sp-lg);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-lg);
+  padding: 18px clamp(20px, 5vw, 64px);
+  background: rgba(23, 19, 15, 0.7);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--glass-border);
 }
-.lp-nav-links {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-xl);
-  list-style: none;
+.landing-nav-cta {
+  text-decoration: none;
+  padding: 10px 20px;
+  border-radius: var(--r-pill);
+  background: var(--green);
+  color: var(--bg);
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  transition: opacity 0.18s, transform 0.18s var(--ease-out);
 }
-.lp-nav-links a {
-  font-size: 14px;
+.landing-nav-cta:hover { opacity: 0.88; transform: translateY(-1px); }
+.landing-nav-greeting {
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink-2);
-  text-decoration: none;
-  transition: color 0.18s;
-}
-.lp-nav-links a:hover { color: var(--ink); }
-@media (max-width: 640px) {
-  .lp-nav-links { display: none; }
-  .lp-nav-inner { padding: 0 var(--sp-md); }
-}
-.lp-nav-cta {
-  padding: 10px 22px;
-  border-radius: 14px;
-  background: var(--ink);
-  color: var(--surface) !important;
-  font-size: 14px;
-  font-weight: 700;
-  font-family: 'Space Grotesk', sans-serif;
-  text-decoration: none;
   white-space: nowrap;
-  transition: opacity 0.18s, transform 0.18s var(--ease-out);
-  flex-shrink: 0;
 }
-.lp-nav-cta:hover { opacity: 0.85; transform: translateY(-1px); }
-
-/* ── Shared Section Layout ───────────────────────────────── */
-.lp-section {
-  padding: 100px 0;
-}
-.lp-section-sm {
-  padding: 64px 0;
-}
-@media (max-width: 640px) {
-  .lp-section   { padding: 64px 0; }
-  .lp-section-sm{ padding: 48px 0; }
-}
-.lp-section-label {
-  text-align: center;
-  margin-bottom: 12px;
-}
-.lp-section-title {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(30px, 4.5vw, 44px);
-  font-weight: 700;
-  color: var(--ink);
-  text-align: center;
-  line-height: 1.1;
-  margin-bottom: var(--sp-xl);
-  letter-spacing: -1px;
-}
-.lp-section-title em {
-  font-style: normal;
-  color: var(--green);
+@media (max-width: 560px) {
+  .landing-nav-greeting { display: none; }
 }
 
 /* ── Hero ────────────────────────────────────────────────── */
-.lp-hero {
+.landing-hero {
   position: relative;
   min-height: 100vh;
-  padding-top: 64px;
-  background: var(--bg);
   display: flex;
   align-items: center;
   overflow: hidden;
 }
-.lp-hero-canvas {
+.landing-hero-bg {
   position: absolute;
   inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-.lp-hero-inner {
-  position: relative;
-  z-index: 1;
   width: 100%;
-  max-width: 1120px;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  will-change: transform;
+}
+.landing-hero-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    100deg,
+    rgba(15, 12, 9, 0.92) 0%,
+    rgba(15, 12, 9, 0.72) 38%,
+    rgba(15, 12, 9, 0.25) 68%,
+    rgba(15, 12, 9, 0.55) 100%
+  );
+}
+.landing-hero-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 80px var(--sp-lg) 64px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 64px;
-  align-items: center;
+  padding: 120px clamp(20px, 5vw, 64px) 80px;
+  width: 100%;
 }
-@media (max-width: 768px) {
-  .lp-hero-inner {
-    grid-template-columns: 1fr;
-    gap: var(--sp-xl);
-    padding: 56px var(--sp-md) 48px;
-  }
-}
-
-.lp-hero-text { display: flex; flex-direction: column; gap: var(--sp-lg); }
-
-.lp-hero-h1 {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(40px, 6vw, 72px);
+.landing-hero-text { max-width: 560px; }
+.landing-eyebrow {
+  font-size: 11px;
   font-weight: 700;
-  color: var(--ink);
-  line-height: 1.02;
-  letter-spacing: -2px;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-}
-.lp-hero-h1 em {
-  font-style: normal;
   color: var(--green);
+  margin: 0 0 16px;
 }
-.lp-hero-sub {
-  font-size: clamp(15px, 1.5vw, 18px);
-  color: var(--ink-2);
+.landing-h1 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(38px, 6vw, 60px);
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: -1px;
+  color: var(--ink);
+  margin: 0 0 20px;
+}
+.landing-hero-sub {
+  font-size: clamp(15px, 1.6vw, 18px);
   line-height: 1.65;
-  max-width: 480px;
-  font-weight: 500;
+  color: var(--ink-2);
+  margin: 0 0 32px;
+  max-width: 460px;
 }
-.lp-hero-actions {
+.landing-hero-actions {
   display: flex;
-  align-items: center;
-  gap: var(--sp-md);
+  gap: 14px;
   flex-wrap: wrap;
 }
-
-/* Live database status pill */
-.lp-live-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  align-self: flex-start;
-  padding: 7px 14px;
-  border-radius: var(--r-chip);
-  background: var(--green-soft);
-  border: 1px solid rgba(0, 208, 102, 0.30);
-  color: var(--green-dark);
-  font-size: 12px;
-  font-weight: 700;
-  font-family: 'Space Grotesk', sans-serif;
-  letter-spacing: 0.02em;
-}
-.lp-live-pill.offline {
-  background: var(--surface-2);
-  border: 1px solid var(--bg-3);
-  color: var(--ink-2);
-}
-
-
-
-
-/* Black pill CTA with green dot-icon — matches the reference */
-.lp-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 16px 26px;
+.landing-hero-actions .btn-secondary {
+  width: auto;
+  padding: 16px 28px;
   border-radius: 16px;
-  background: var(--ink);
-  color: var(--surface);
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: 15px;
-  font-weight: 700;
-  text-decoration: none;
-  transition: opacity 0.18s, transform 0.2s var(--ease-out), box-shadow 0.2s;
-  box-shadow: 0 8px 24px rgba(20, 20, 20, 0.24);
-}
-.lp-btn-primary:hover {
-  opacity: 0.88;
-  transform: translateY(-2px);
-  box-shadow: 0 12px 32px rgba(20, 20, 20, 0.30);
-}
-.lp-btn-primary .icon-dot {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--green);
-  color: var(--ink);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
 }
 
-.lp-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 15px 24px;
-  border-radius: 16px;
-  border: 2px solid var(--ink);
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
-  background: transparent;
-  transition: all 0.18s var(--ease-out);
+/* ── Shared Section Layout ───────────────────────────────── */
+.landing-section {
+  padding: 100px 0;
+  scroll-margin-top: 84px;
 }
-.lp-btn-secondary:hover {
-  background: var(--ink);
-  color: var(--surface);
-  transform: translateY(-1px);
+@media (max-width: 640px) {
+  .landing-section { padding: 64px 0; }
 }
-
-/* ── Marquee ribbon (Dressx-style band) ──────────────────── */
-.lp-ribbon-wrap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  transform: rotate(-2deg) scale(1.05);
-  overflow: hidden;
-  pointer-events: none;
-}
-.lp-ribbon {
-  display: flex;
-  width: max-content;
-  background: var(--green);
-  padding: 10px 0;
-  animation: ribbon-scroll 22s linear infinite;
-}
-.lp-ribbon span {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink);
-  padding: 0 24px;
-  white-space: nowrap;
-}
-.lp-ribbon span::after {
-  content: '✦';
-  margin-left: 48px;
-  color: var(--ink);
-}
-@keyframes ribbon-scroll {
-  from { transform: translateX(0); }
-  to   { transform: translateX(-50%); }
-}
-
-/* Hero visual — mini wardrobe grid in white card */
-.lp-hero-visual {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.lp-hero-card {
-  background: var(--surface);
-  border: 1px solid var(--glass-border);
-  border-radius: 24px;
-  box-shadow: 0 24px 64px rgba(20, 20, 20, 0.12);
-  padding: var(--sp-lg);
-  width: 100%;
-  max-width: 360px;
-  animation: scale-in 0.5s var(--ease-out);
-}
-.lp-hero-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--sp-md);
-}
-.lp-hero-card-title {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--ink);
-}
-.lp-hero-card-title .green-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--green);
-  margin-right: 8px;
-}
-.lp-hero-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--sp-sm);
-}
-.lp-hero-tile {
-  aspect-ratio: 1 / 1;
-  border-radius: var(--r-tile);
-  overflow: hidden;
-  background: var(--surface-2);
-  box-shadow: var(--shadow-sm);
-}
-.lp-hero-tile-label {
+.landing-section-label {
   font-size: 11px;
-  font-weight: 600;
-  color: var(--ink-2);
-  text-align: center;
-  margin-top: 5px;
-  text-transform: capitalize;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--green);
+  margin: 0 0 12px;
 }
-
-/* Today's pick pill inside hero card */
-.lp-picks-row {
-  display: flex;
-  gap: var(--sp-sm);
-  overflow-x: auto;
-  margin-top: var(--sp-md);
-  padding-bottom: 4px;
-  scrollbar-width: none;
+.landing-section-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--ink);
+  margin: 0 0 56px;
+  max-width: 600px;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s var(--ease-out), transform 0.7s var(--ease-out);
 }
-.lp-picks-row::-webkit-scrollbar { display: none; }
-.lp-pick-thumb {
-  flex-shrink: 0;
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--surface-2);
-  border: 1.5px solid var(--bg-3);
-}
+.landing-section-title.revealed { opacity: 1; transform: translateY(0); }
 
 /* ── How It Works ────────────────────────────────────────── */
-.lp-how { background: var(--bg-2); }
-
-.lp-steps {
+.landing-steps {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--sp-lg);
-  margin-top: var(--sp-xl);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 32px;
 }
-@media (max-width: 768px) {
-  .lp-steps { grid-template-columns: 1fr; max-width: 440px; margin-left: auto; margin-right: auto; }
+.landing-step {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s var(--ease-out), transform 0.7s var(--ease-out);
 }
-.lp-step-card {
-  position: relative;
-  background: var(--surface);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--r-card);
-  padding: var(--sp-xl) var(--sp-lg) var(--sp-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-sm);
-  box-shadow: var(--shadow-sm);
-  transition: transform 0.22s var(--ease-out), box-shadow 0.22s;
-}
-.lp-step-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-md);
-}
-.lp-step-num {
-  position: absolute;
-  top: var(--sp-md);
-  right: var(--sp-md);
+.landing-step.revealed { opacity: 1; transform: translateY(0); }
+.landing-step-num {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 44px;
-  font-weight: 700;
-  color: var(--bg-3);
-  line-height: 1;
-  user-select: none;
-}
-.lp-step-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  background: var(--ink);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  font-size: 13px;
   color: var(--green);
-  margin-bottom: var(--sp-xs);
-  flex-shrink: 0;
+  font-weight: 700;
 }
-.lp-step-title {
+.landing-step-title {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 700;
   color: var(--ink);
+  margin: 10px 0 8px;
 }
-.lp-step-desc {
+.landing-step-desc {
   font-size: 14px;
-  color: var(--ink-2);
   line-height: 1.6;
+  color: var(--ink-2);
 }
 
-/* ── Features ────────────────────────────────────────────── */
-.lp-features { background: var(--bg); }
-
-.lp-feature-grid {
+/* ── Four Doorways (feature grid) ────────────────────────── */
+.landing-doorway-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--sp-lg);
-  margin-top: var(--sp-xl);
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px;
 }
-@media (max-width: 640px) {
-  .lp-feature-grid { grid-template-columns: 1fr; }
-}
-.lp-feature-card {
-  background: var(--surface);
+.landing-doorway-card {
+  background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--glass-border);
   border-radius: var(--r-card);
-  padding: var(--sp-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-sm);
-  transition: transform 0.22s var(--ease-out), box-shadow 0.22s;
+  padding: 26px;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s var(--ease-out), transform 0.7s var(--ease-out);
 }
-.lp-feature-card:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-md);
+.landing-doorway-card.revealed { opacity: 1; transform: translateY(0); }
+/* Base only -- each doorway card has a distinct icon shape (rect, square,
+   circle, triangle), set inline per-card in LandingPage.jsx since they're
+   genuinely one-off decorative geometry, not a reusable pattern. */
+.landing-doorway-icon {
+  display: inline-block;
+  margin-bottom: 16px;
 }
-.lp-feature-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--green-soft);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--green-dark);
-  margin-bottom: var(--sp-xs);
-  flex-shrink: 0;
-}
-.lp-feature-title {
-  font-size: 16px;
-  font-weight: 700;
+.landing-doorway-title {
   font-family: 'Space Grotesk', sans-serif;
+  font-size: 17px;
+  font-weight: 700;
   color: var(--ink);
+  margin: 0 0 8px;
 }
-.lp-feature-desc {
-  font-size: 14px;
-  color: var(--ink-2);
+.landing-doorway-desc {
+  font-size: 13.5px;
   line-height: 1.6;
-}
-
-/* ── Product Preview ─────────────────────────────────────── */
-.lp-preview { background: var(--bg-2); }
-
-.lp-preview-frame {
-  margin-top: var(--sp-xl);
-  background: var(--surface);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--r-card);
-  padding: var(--sp-lg);
-  box-shadow: var(--shadow-md);
-  max-width: 600px;
-  margin-left: auto;
-  margin-right: auto;
-}
-.lp-preview-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--sp-md);
-}
-.lp-preview-title {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--ink);
-}
-.lp-preview-strip {
-  display: flex;
-  gap: var(--sp-sm);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.lp-preview-strip::-webkit-scrollbar { display: none; }
-.lp-preview-item {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-.lp-preview-tile {
-  width: 100px;
-  height: 100px;
-  border-radius: var(--r-tile);
-  overflow: hidden;
-  background: var(--surface-2);
-  border: 1.5px solid var(--bg-3);
-  box-shadow: var(--shadow-sm);
-}
-.lp-preview-label {
-  font-size: 11px;
-  font-weight: 600;
   color: var(--ink-2);
-  text-transform: capitalize;
-}
-.lp-preview-caption {
-  text-align: center;
-  font-size: 12px;
-  color: var(--ink-3);
-  margin-top: var(--sp-md);
 }
 
-/* ── CTA Band ────────────────────────────────────────────── */
-.lp-cta-band {
-  background: var(--ink);
-  padding: 100px 0;
+/* ── Closing CTA ─────────────────────────────────────────── */
+.landing-cta-band {
+  padding: 100px clamp(20px, 5vw, 64px);
   text-align: center;
+  background: linear-gradient(180deg, var(--green-soft), transparent);
+  border-top: 1px solid var(--glass-border);
 }
-.lp-cta-band h2 {
+.landing-cta-band h2 {
   font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(36px, 5vw, 56px);
+  font-size: clamp(28px, 4.5vw, 44px);
   font-weight: 700;
-  color: var(--surface);
-  letter-spacing: -1px;
-  margin-bottom: var(--sp-md);
-}
-.lp-cta-band h2 em {
-  font-style: normal;
-  color: var(--green);
-}
-.lp-cta-band p {
-  font-size: 16px;
-  color: var(--surface);
-  margin-bottom: var(--sp-xl);
-  opacity: 0.7;
-}
-.lp-cta-band .lp-btn-primary {
-  font-size: 16px;
-  padding: 18px 36px;
-  background: var(--green);
+  letter-spacing: -0.5px;
   color: var(--ink);
-  box-shadow: 0 8px 24px rgba(0, 208, 102, 0.30);
+  margin: 0 0 18px;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s var(--ease-out), transform 0.7s var(--ease-out);
 }
-.lp-cta-band .lp-btn-primary:hover { opacity: 0.9; }
-@media (max-width: 640px) {
-  .lp-cta-band { padding: 64px 0; }
+.landing-cta-band p {
+  font-size: 15px;
+  color: var(--ink-2);
+  margin: 0 0 28px;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s var(--ease-out) 0.1s, transform 0.7s var(--ease-out) 0.1s;
+}
+.landing-cta-band .btn-primary {
+  display: inline-flex;
+  width: auto;
+  padding: 16px 32px;
+  border-radius: 16px;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s var(--ease-out) 0.2s, transform 0.7s var(--ease-out) 0.2s;
+}
+.landing-cta-band.revealed h2,
+.landing-cta-band.revealed p,
+.landing-cta-band.revealed .btn-primary {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 /* ── Footer ──────────────────────────────────────────────── */
-.lp-footer {
-  background: var(--ink);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 40px 0 32px;
-}
-.lp-footer-inner {
-  width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 var(--sp-lg);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-xl);
-  align-items: start;
-}
-@media (max-width: 640px) {
-  .lp-footer-inner {
-    grid-template-columns: 1fr;
-    padding: 0 var(--sp-md);
-  }
-}
-.lp-footer-wordmark {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  font-size: 20px;
-  color: var(--surface);
-}
-.lp-footer-wordmark em { font-style: normal; color: var(--green); }
-.lp-footer-tagline {
-  font-size: 13px;
-  color: var(--ink-3);
-  margin-top: 6px;
-  line-height: 1.5;
-}
-.lp-footer-links {
+.landing-footer {
+  padding: 40px clamp(20px, 5vw, 64px);
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-md);
-  list-style: none;
-  justify-content: flex-end;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--glass-border);
 }
-@media (max-width: 640px) {
-  .lp-footer-links { justify-content: flex-start; }
-}
-.lp-footer-links a {
-  font-size: 13px;
-  color: var(--ink-3);
-  text-decoration: none;
-  transition: color 0.15s;
-}
-.lp-footer-links a:hover { color: var(--surface); }
-.lp-footer-copy {
+.landing-footer-copy {
   font-size: 12px;
   color: var(--ink-3);
-  opacity: 0.6;
-  margin-top: 6px;
-  text-align: right;
+  margin: 0;
 }
-@media (max-width: 640px) { .lp-footer-copy { text-align: left; } }
+
+/* ============================================================
+   Virtual Closet Hub — interactive room, post-login home
+   ============================================================ */
+
+@keyframes hub-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(216, 168, 98, 0.55), 0 0 6px 1px rgba(216, 168, 98, 0.6); }
+  70%  { box-shadow: 0 0 0 7px rgba(216, 168, 98, 0), 0 0 8px 2px rgba(216, 168, 98, 0.42); }
+  100% { box-shadow: 0 0 0 0 rgba(216, 168, 98, 0), 0 0 6px 1px rgba(216, 168, 98, 0.6); }
+}
+@keyframes hub-panel-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes hub-sheet-up {
+  from { opacity: 0; transform: translateY(100%); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.hub-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 0%, var(--bg-3) 0%, var(--bg) 60%, #0f0c09 100%);
+  transition: opacity 0.28s var(--ease-out), transform 0.28s var(--ease-out);
+}
+/* Fades the whole room out before navigating away (see goTo() in
+   ClosetHub.jsx) -- without this, clicking "Open full X" just cuts the room
+   instantly since React unmounts it the moment the route changes. */
+.hub-root.hub-exiting {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+.hub-wordmark {
+  position: absolute;
+  top: 22px;
+  left: clamp(66px, 8vw, 100px);
+  z-index: 40;
+  text-decoration: none;
+}
+.hub-wordmark.mobile { left: 20px; }
+
+/* Desktop icon rail */
+.hub-sidebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: clamp(52px, 6vw, 68px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 2vh, 22px);
+  background: rgba(20, 16, 12, 0.32);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  z-index: 50;
+}
+.hub-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--ink-2);
+  transition: opacity 0.15s, color 0.15s;
+}
+.hub-nav-btn:hover { opacity: 0.75; }
+.hub-nav-btn.active { color: var(--green); }
+.hub-nav-btn span:last-child {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.hub-nav-icon {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+}
+.hub-nav-icon.circle { border-radius: 50%; }
+.hub-nav-icon.stylist { width: 16px; height: 12px; border-radius: 7px 7px 7px 2px; }
+
+/* Mobile bottom pill nav */
+.hub-bottom-nav {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  background: rgba(20, 16, 12, 0.5);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-radius: var(--r-pill);
+  z-index: 50;
+}
+.hub-bottom-nav .hub-nav-btn { padding: 6px 9px; }
+
+/* Room frame — outer (scroll container on mobile) / size / inner (zoom+blur target) */
+.hub-frame-outer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.hub-frame-outer.mobile {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+.hub-frame-size {
+  position: absolute;
+  inset: 0;
+}
+.hub-frame-size.mobile {
+  position: relative;
+  height: 100vh;
+  flex-shrink: 0;
+}
+.hub-frame-inner {
+  position: absolute;
+  inset: 0;
+  transition: transform 550ms ease-out, filter 500ms ease;
+  will-change: transform;
+}
+.hub-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hub-caption {
+  position: absolute;
+  top: 3%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--ink);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+  z-index: 15;
+  white-space: nowrap;
+}
+
+/* Hotspot dot + label */
+.hub-hotspot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--green-light), var(--green));
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  animation: hub-pulse 2.4s infinite;
+  z-index: 20;
+  transition: transform 0.18s var(--ease-out);
+}
+.hub-hotspot:hover { transform: translate(-50%, -50%) scale(1.3); }
+.hub-hotspot-label {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Scrim + panel */
+.hub-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 8, 6, 0.3);
+  z-index: 60;
+  animation: fade-in 0.3s ease;
+}
+.hub-panel {
+  position: absolute;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  z-index: 70;
+  overflow-y: auto;
+}
+.hub-panel.desktop {
+  top: clamp(60px, 8vh, 90px);
+  bottom: clamp(60px, 8vh, 90px);
+  right: clamp(16px, 4vw, 56px);
+  width: min(400px, 88vw);
+  border-radius: 24px;
+  box-shadow: var(--shadow-lg);
+  padding: 24px 22px;
+  animation: hub-panel-in 380ms var(--ease-out) 150ms both;
+}
+.hub-panel.mobile {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 76vh;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.45);
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0));
+  animation: hub-sheet-up 420ms var(--ease-out) 150ms both;
+}
+.hub-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.hub-panel-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.hub-panel-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hub-panel-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--green);
+  margin: 0 0 6px;
+}
+.hub-panel-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0 0 14px;
+  letter-spacing: -0.3px;
+}
+
+/* Wardrobe panel — 2x2 grid */
+.hub-wardrobe-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.hub-wardrobe-tile {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+/* Outfits panel — list rows */
+.hub-outfit-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.hub-outfit-thumb {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.hub-outfit-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.hub-outfit-meta {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.hub-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.hub-panel-empty {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.6;
+  margin-bottom: 18px;
+}
 
 /* ============================================================
    Auth Screen Styles
    ============================================================ */
 
 .auth-container {
+  position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -1758,6 +2235,26 @@ input, textarea {
   justify-content: center;
   padding: var(--sp-lg);
   background: var(--bg);
+  overflow: hidden;
+}
+
+/* Room-photo backdrop -- ties the auth screens to the same "walk into your
+   closet" identity as the Landing page, dimmed/blurred so the card stays
+   the clear focal point. */
+.auth-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  filter: blur(3px);
+}
+.auth-bg-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgba(15, 12, 9, 0.78);
 }
 
 .auth-nav {
@@ -1765,6 +2262,7 @@ input, textarea {
   top: 0;
   left: 0;
   right: 0;
+  z-index: 2;
   padding: var(--sp-md) var(--sp-lg);
   display: flex;
   justify-content: flex-start;
@@ -1772,9 +2270,13 @@ input, textarea {
 .auth-nav a { text-decoration: none; }
 
 .auth-card {
+  position: relative;
+  z-index: 2;
   width: 100%;
   max-width: 400px;
-  background: var(--surface);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
   border-radius: 24px;
   box-shadow: var(--shadow-lg);
@@ -1907,4 +2409,586 @@ input, textarea {
 .user-dropdown-item:hover {
   background: var(--green-soft);
   color: var(--ink);
+}
+
+/* ============================================================
+   Try-On History Screen
+   ============================================================ */
+
+.tryon-history-screen {
+  min-height: calc(100vh - 64px - 76px);
+  padding-bottom: var(--sp-md);
+  position: relative;
+}
+
+/* ── Grid ──────────────────────────────────────────────────── */
+.tryon-history-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: var(--sp-md);
+}
+
+@media (min-width: 641px) {
+  .tryon-history-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1025px) {
+  .tryon-history-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Result card */
+.tryon-history-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--surface-wood-2);
+  border-radius: var(--r-card);
+  padding: var(--sp-sm);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.22s var(--ease-out), box-shadow 0.22s var(--ease-out);
+}
+
+.tryon-history-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md), 0 0 16px rgba(216, 168, 98, 0.08);
+}
+
+.tryon-history-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.tryon-history-card-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease-out), background 0.18s var(--ease-out), transform 0.18s var(--ease-out);
+}
+
+.tryon-history-card:hover .tryon-history-card-delete,
+.tryon-history-card-delete:focus-visible {
+  opacity: 1;
+}
+
+.tryon-history-card-delete:hover {
+  background: rgba(200, 40, 40, 0.85);
+  transform: scale(1.08);
+}
+
+.tryon-history-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-tile);
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.22s var(--ease-out), box-shadow 0.22s var(--ease-out);
+}
+
+.tryon-history-card:hover .tryon-history-thumb {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+
+.tryon-history-card:active .tryon-history-thumb {
+  transform: scale(0.97);
+}
+
+.tryon-history-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+}
+
+.tryon-history-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tryon-history-card-date {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tryon-history-card-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-transform: capitalize;
+}
+
+/* Empty state */
+.tryon-history-empty {
+  grid-column: 1 / -1;
+  background: var(--surface-glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-card);
+  padding: var(--sp-xl) var(--sp-lg);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.tryon-history-empty h3 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tryon-history-empty p {
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+/* ── Slide-in side panel ───────────────────────────────────── */
+.tryon-history-panel-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tryon-history-panel-wrap.open {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* Scrim — semi-transparent backdrop filling the rest of the viewport */
+.tryon-history-panel-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 0.3s var(--ease-out);
+}
+
+.tryon-history-panel-wrap.open::before {
+  opacity: 1;
+}
+
+/* Chevron toggle handle — docked to the panel's left edge (desktop) */
+.tryon-history-panel-toggle {
+  position: fixed;
+  top: 50%;
+  right: 308px; /* panel width + a small overhang */
+  transform: translateY(-50%);
+  width: 28px;
+  height: 56px;
+  border-radius: 12px 0 0 12px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-right: none;
+  box-shadow: var(--shadow-md);
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 302;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease-out), right 0.3s var(--ease-out);
+  visibility: hidden;
+}
+
+.tryon-history-panel-wrap.open .tryon-history-panel-toggle {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* The panel body */
+.tryon-history-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 300px;
+  max-width: 100vw;
+  background: var(--surface-glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-left: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-lg);
+  padding: var(--sp-lg) var(--sp-md) calc(var(--sp-xl) + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  transform: translateX(100%);
+  transition: transform 0.3s var(--ease-out);
+  z-index: 301;
+}
+
+.tryon-history-panel-wrap.open .tryon-history-panel {
+  transform: translateX(0);
+}
+
+.tryon-history-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sp-lg);
+}
+
+.tryon-history-panel-result {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-tile);
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--glass-border);
+  margin-bottom: var(--sp-md);
+}
+
+.tryon-history-panel-result img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Garment cards */
+.tryon-history-garments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+
+.tryon-history-garment {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-card);
+  padding: var(--sp-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+.tryon-history-garment-img {
+  flex-shrink: 0;
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.tryon-history-garment-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tryon-history-garment-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tryon-history-garment-label {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  text-transform: capitalize;
+}
+
+.tryon-history-garments-empty {
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+/* Mobile: full-width slide-up drawer */
+@media (max-width: 640px) {
+  .tryon-history-panel {
+    width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--glass-border);
+    border-radius: var(--r-modal) var(--r-modal) 0 0;
+    transform: translateY(100%);
+  }
+
+  .tryon-history-panel-wrap.open .tryon-history-panel {
+    transform: translateY(0);
+  }
+
+  .tryon-history-panel-toggle {
+    display: none;
+  }
+}
+
+/* ── History tabs (Try-On / Chat) ─────────────────────────── */
+.history-tabs {
+  display: flex;
+  gap: var(--sp-sm);
+  padding: var(--sp-md) var(--sp-md) 0;
+}
+
+.history-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--bg-3);
+  background: var(--surface-taupe);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: all 0.18s var(--ease-out);
+  cursor: pointer;
+}
+.history-tab:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--surface-taupe-2);
+}
+.history-tab.active {
+  background: var(--accent-gold);
+  border-color: var(--accent-gold);
+  color: var(--bg);
+  box-shadow: 0 2px 12px rgba(216, 168, 98, 0.25);
+}
+
+/* ── Chat history list ────────────────────────────────────── */
+.chat-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+  padding: var(--sp-md);
+}
+
+.chat-history-card {
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: box-shadow 0.2s var(--ease-out);
+}
+.chat-history-card.expanded {
+  box-shadow: var(--shadow-md);
+}
+
+.chat-history-card-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+.chat-history-card-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-sm);
+  padding: var(--sp-md);
+  padding-right: 44px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-history-card-delete {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease-out), background 0.18s var(--ease-out), color 0.18s var(--ease-out);
+}
+
+.chat-history-card:hover .chat-history-card-delete,
+.chat-history-card-delete:focus-visible {
+  opacity: 1;
+}
+
+.chat-history-card-delete:hover {
+  background: rgba(200, 40, 40, 0.12);
+  color: #c82828;
+}
+
+.chat-history-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chat-history-card-date {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.chat-history-card-preview {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-history-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+  flex-shrink: 0;
+}
+
+.chat-history-card-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-transform: capitalize;
+}
+
+.chat-history-chevron {
+  color: var(--ink-3);
+  transition: transform 0.2s var(--ease-out);
+}
+.chat-history-card.expanded .chat-history-chevron {
+  transform: rotate(90deg);
+}
+
+/* Expanded thread */
+.chat-history-thread {
+  border-top: 1px solid var(--glass-border);
+  padding: var(--sp-md);
+  background: var(--surface-2);
+}
+
+.chat-history-thread-error,
+.chat-history-thread-empty {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.5;
+  text-align: center;
+  padding: var(--sp-sm) 0;
+}
+
+.chat-history-messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+
+.chat-history-message {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: var(--r-bubble);
+  font-size: 13px;
+  line-height: 1.5;
+  max-width: 85%;
+}
+.chat-history-message.user {
+  align-self: flex-end;
+  background: var(--ink);
+  color: var(--surface);
+  border-bottom-right-radius: 4px;
+}
+.chat-history-message.assistant {
+  align-self: flex-start;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--glass-border);
+  border-bottom-left-radius: 4px;
+}
+
+.chat-history-message-sender {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.chat-history-message.user .chat-history-message-sender {
+  color: var(--green);
+}
+.chat-history-message.assistant .chat-history-message-sender {
+  color: var(--green-dark);
+}
+
+/* Outfit thumbnails inside chat thread messages */
+.chat-history-message-outfit {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.chat-history-outfit-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1.5px solid var(--bg-3);
+  flex-shrink: 0;
 }

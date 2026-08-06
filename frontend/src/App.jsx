@@ -1,13 +1,15 @@
-import { useState, useEffect, useCallback } from 'react'
-import { Routes, Route, NavLink, Link, useNavigate, Navigate } from 'react-router-dom'
-import { Shirt, MessageCircle, Sparkles } from 'lucide-react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { Routes, Route, NavLink, Link, useNavigate, useLocation, Navigate } from 'react-router-dom'
+import { Home, Shirt, MessageCircle, Sparkles, History } from 'lucide-react'
 import LandingPage   from './pages/LandingPage.jsx'
+import ClosetHub     from './pages/ClosetHub.jsx'
 import AuthScreen    from './pages/AuthScreen.jsx'
 import WardrobeGrid  from './components/WardrobeGrid.jsx'
 import UploadButton  from './components/UploadButton.jsx'
 import ChatScreen    from './components/ChatScreen.jsx'
 import TryOnScreen   from './components/TryOnScreen.jsx'
 import ProfileScreen from './pages/ProfileScreen.jsx'
+import TryOnHistory  from './pages/TryOnHistory.jsx'
 import UserMenu      from './components/UserMenu.jsx'
 import { useAuth } from './context/AuthContext.jsx'
 import { getWardrobe } from './services/api.js'
@@ -16,7 +18,9 @@ import { getWardrobe } from './services/api.js'
 function TopBar() {
   return (
     <header className="top-bar" role="banner">
-      <Link to="/" className="wordmark" style={{ textDecoration: 'none' }}>
+      {/* Logo doubles as "back to the Hub" -- these AppShell pages are the
+          full views the Hub's panels link out to, so the room is "home". */}
+      <Link to="/hub" className="wordmark" style={{ textDecoration: 'none' }}>
         Wardrobe<em>Max</em>
       </Link>
       <UserMenu />
@@ -27,9 +31,11 @@ function TopBar() {
 
 // ── Bottom Nav ────────────────────────────────────────────────────────────────
 const NAV_ITEMS = [
-  { to: '/closet',  label: 'Closet',  Icon: Shirt         },
-  { to: '/stylist', label: 'Stylist', Icon: MessageCircle },
-  { to: '/try-on',  label: 'Try-On',  Icon: Sparkles      },
+  { to: '/hub',            label: 'Room',         Icon: Home          },
+  { to: '/closet',         label: 'Closet',       Icon: Shirt         },
+  { to: '/stylist',        label: 'Stylist',      Icon: MessageCircle },
+  { to: '/try-on',         label: 'Try-On',       Icon: Sparkles      },
+  { to: '/try-on/history', label: 'Your Outfits', Icon: History       },
 ]
 
 function BottomNav() {
@@ -39,6 +45,7 @@ function BottomNav() {
         <NavLink
           key={to}
           to={to}
+          end={to === '/try-on'}
           id={`nav-${to.replace('/', '')}`}
           className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
           aria-label={label}
@@ -53,10 +60,14 @@ function BottomNav() {
 
 // ── App Shell (wraps all inner routes) ───────────────────────────────────────
 function AppShell({ children }) {
+  const location = useLocation()
   return (
     <div className="app-shell">
       <TopBar />
-      <main className="app-content">
+      {/* Keyed by pathname so the page-in transition (see index.css)
+          reliably replays on every navigation, rather than depending on
+          whether React happens to remount the child component. */}
+      <main className="app-content" key={location.pathname}>
         {children}
       </main>
       <BottomNav />
@@ -86,6 +97,8 @@ function ClosetScreen() {
   const { user } = useAuth()
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
+  const itemsRef = useRef(items)
+  useEffect(() => { itemsRef.current = items }, [items])
 
   const refresh = useCallback(() => {
     if (!user) return
@@ -97,6 +110,24 @@ function ClosetScreen() {
   }, [user])
 
   useEffect(() => { refresh() }, [refresh])
+
+  // Event-driven upload: a freshly-uploaded item starts life with
+  // status='processing' (backend/worker.py tags it in the background).
+  // Silently refetch every 3s while any item is still processing, so the
+  // grid flips it to 'ready' without the user having to reload -- one
+  // interval for the whole session, each tick is a free local check unless
+  // something's actually still processing.
+  useEffect(() => {
+    if (!user) return
+    const interval = setInterval(() => {
+      const hasProcessing = itemsRef.current.some((i) => i.status === 'processing')
+      if (!hasProcessing) return
+      getWardrobe()
+        .then(setItems)
+        .catch((err) => console.error('getWardrobe refetch failed:', err))
+    }, 3000)
+    return () => clearInterval(interval)
+  }, [user])
 
   function handleUploaded(newItem) {
     setItems((prev) => [newItem, ...prev])
@@ -134,6 +165,17 @@ export default function App() {
       <Route path="/login" element={<AuthScreen mode="login" />} />
       <Route path="/signup" element={<AuthScreen mode="signup" />} />
 
+      {/* Virtual Closet Hub — the post-login home. No app shell: it has its
+          own full-viewport nav (room icon rail / bottom pill). */}
+      <Route
+        path="/hub"
+        element={
+          <ProtectedRoute>
+            <ClosetHub />
+          </ProtectedRoute>
+        }
+      />
+
       {/* App screens — all share TopBar + BottomNav, all require auth */}
       <Route
         path="/closet"
@@ -161,6 +203,16 @@ export default function App() {
           <ProtectedRoute>
             <AppShell>
               <TryOnScreen />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/try-on/history"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <TryOnHistory />
             </AppShell>
           </ProtectedRoute>
         }

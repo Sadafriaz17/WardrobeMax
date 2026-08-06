@@ -32,6 +32,11 @@ CATVTON_SPACE = os.environ.get("CATVTON_SPACE", "zhengchong/CatVTON")
 REQUEST_TIMEOUT_S = float(os.environ.get("TRYON_TIMEOUT_S", "120"))
 NUM_INFERENCE_STEPS = int(os.environ.get("TRYON_INFERENCE_STEPS", "30"))
 TRYON_ENDPOINT_URL = os.environ.get("TRYON_ENDPOINT_URL", "").strip()
+# Required once TRYON_ENDPOINT_URL is set -- the Modal endpoint rejects
+# requests with a 401 if this doesn't match (see modal_app.py's
+# catvton-api-key Secret). Added after finding real unattributed traffic
+# hitting the previously-unauthenticated public endpoint.
+TRYON_API_KEY = os.environ.get("TRYON_API_KEY", "").strip()
 
 # The Space only accepts one garment + a garment "slot" per call, and
 # multiple garment_image_urls are applied sequentially, each compositing
@@ -154,8 +159,19 @@ def _get_tryon_result_modal(
     body = {"person_image_url": person_image_url, "garment_image_urls": garment_image_urls}
     if garment_types:
         body["garment_types"] = garment_types
+    if not TRYON_API_KEY:
+        raise RuntimeError(
+            "TRYON_ENDPOINT_URL is set but TRYON_API_KEY is not -- the Modal "
+            "endpoint requires it (see .env.example). Get the value from "
+            "`modal secret list` / whoever holds the catvton-api-key secret."
+        )
     try:
-        response = requests.post(TRYON_ENDPOINT_URL, json=body, timeout=REQUEST_TIMEOUT_S)
+        response = requests.post(
+            TRYON_ENDPOINT_URL,
+            json=body,
+            headers={"X-API-Key": TRYON_API_KEY},
+            timeout=REQUEST_TIMEOUT_S,
+        )
         response.raise_for_status()
     except requests.Timeout as exc:
         raise RuntimeError(
@@ -164,6 +180,14 @@ def _get_tryon_result_modal(
             "measured cold-start latency. Otherwise fall back to "
             "fallback_results/."
         ) from exc
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 401:
+            raise RuntimeError(
+                "Modal try-on endpoint rejected the request (401) -- "
+                "TRYON_API_KEY doesn't match the catvton-api-key Secret. "
+                "Check .env against `modal secret list`."
+            ) from exc
+        raise RuntimeError(f"Modal try-on endpoint request failed: {exc}") from exc
     except requests.RequestException as exc:
         raise RuntimeError(f"Modal try-on endpoint request failed: {exc}") from exc
 

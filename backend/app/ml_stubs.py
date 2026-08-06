@@ -1,11 +1,12 @@
 """
-app/ml_stubs.py — integration seam for the three ML services.
+app/ml_stubs.py — integration seam for the ML services.
 
+    ml/tagging  -> remove_background(image_bytes) -> bytes              [real, see below]
     ml/tagging  -> tag_image(image_bytes) -> dict                       [real, see below]
     ml/chatbot  -> recommend_outfit(occasion, wardrobe) -> dict         [real, see below]
     ml/tryon    -> generate_tryon(person_image_url, garment_image_urls) -> dict  [real, see below]
 
-All three now delegate to the real implementations in /ml/tagging,
+All of these delegate to the real implementations in /ml/tagging,
 /ml/chatbot, and /ml/tryon -- see those folders' READMEs for setup, API
 keys, and measured latency.
 """
@@ -33,8 +34,11 @@ load_dotenv(_REPO_ROOT / "ml" / "tryon" / ".env")
 load_dotenv(_REPO_ROOT / "ml" / "tagging" / ".env")
 
 from chatbot import recommend_outfit as _real_recommend_outfit  # noqa: E402
+from chatbot import recommend_outfit_stream as _real_recommend_outfit_stream  # noqa: E402
+from palettes import generate_color_palettes as _real_generate_color_palettes  # noqa: E402
 from tryon import get_tryon_result as _real_get_tryon_result  # noqa: E402
 from tag_image import tag_image as _real_tag_image  # noqa: E402
+from remove_background import remove_background as _real_remove_background  # noqa: E402
 
 # ml/tagging's own allowed "season" values (spring, summer, fall, winter,
 # all-season) were drafted before being confirmed against the real
@@ -49,13 +53,30 @@ _SEASON_TO_DB_ENUM = {
 }
 
 
+def remove_background(image_bytes: bytes) -> bytes:
+    """
+    Delegates to the real ml/tagging implementation (rembg, local, no API
+    key). Returns PNG bytes, garment isolated on a transparent background --
+    see ml/tagging/remove_background.py for the fallback behavior if the
+    cutout itself fails.
+    """
+    return _real_remove_background(image_bytes)
+
+
 def tag_image(image_bytes: bytes) -> dict:
     """
     Delegates to the real ml/tagging implementation (Gemini primary, Ollama
     fallback). ml/tagging's tag_image() takes a file path or URL, not raw
     bytes, so this writes the bytes to a temp file first.
+
+    Suffix must be .png, not .jpg: the caller is always the post-
+    remove_background() cutout (see worker.py's handle_item_job), which is
+    always PNG. tag_image.py guesses the MIME type it sends to the vision
+    API purely from this extension -- a .jpg suffix on real PNG bytes
+    declares "image/jpeg" for content that isn't, which was silently
+    corrupting every tagging call since background removal was added.
     """
-    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         tmp.write(image_bytes)
         tmp_path = tmp.name
     try:
@@ -67,9 +88,67 @@ def tag_image(image_bytes: bytes) -> dict:
     return tags
 
 
-def recommend_outfit(occasion: str, wardrobe: list[dict], style_preference: str | None = None) -> dict:
-    """Delegates to the real ml/chatbot implementation (Groq-backed)."""
-    return _real_recommend_outfit(occasion, wardrobe, style_preference=style_preference)
+def recommend_outfit(
+    occasion: str,
+    wardrobe: list[dict],
+    style_preference: str | None = None,
+    conversation_history: list[dict] | None = None,
+    previously_recommended_outfits: list[dict] | None = None,
+    conversation_state: dict | None = None,
+    is_regenerate: bool = False,
+) -> dict:
+    """Delegates to the real ml/chatbot implementation (Groq-backed).
+
+    conversation_history and previously_recommended_outfits are passed
+    through so the LLM can maintain context and avoid duplicate outfits.
+    conversation_state is the richer per-session state (accumulated
+    preferences, structured outfit history, selected palette) — when
+    supplied it supersedes the two legacy kwargs (see ml/chatbot/memory.py).
+    is_regenerate triggers the server-side duplicate guard (see
+    ml/chatbot/chatbot.py).
+    """
+    return _real_recommend_outfit(
+        occasion,
+        wardrobe,
+        style_preference=style_preference,
+        conversation_history=conversation_history,
+        previously_recommended_outfits=previously_recommended_outfits,
+        conversation_state=conversation_state,
+        is_regenerate=is_regenerate,
+    )
+
+
+def recommend_outfit_stream(
+    occasion: str,
+    wardrobe: list[dict],
+    style_preference: str | None = None,
+    conversation_history: list[dict] | None = None,
+    previously_recommended_outfits: list[dict] | None = None,
+    conversation_state: dict | None = None,
+    is_regenerate: bool = False,
+):
+    """Delegates to the real ml/chatbot streaming implementation (Groq-backed).
+
+    Yields dicts of the form:
+      {"type": "reasoning", "content": "<partial text>"}
+      {"type": "outfit", "outfit": {...}}
+      {"type": "done", "result": {...}}
+    """
+    return _real_recommend_outfit_stream(
+        occasion,
+        wardrobe,
+        style_preference=style_preference,
+        conversation_history=conversation_history,
+        previously_recommended_outfits=previously_recommended_outfits,
+        conversation_state=conversation_state,
+        is_regenerate=is_regenerate,
+    )
+
+
+def generate_color_palettes(wardrobe: list[dict]) -> list[dict]:
+    """Analyze the user's wardrobe and return real, achievable color palettes
+    (each palette is only offered if items in that color family exist)."""
+    return _real_generate_color_palettes(wardrobe)
 
 
 def generate_tryon(
