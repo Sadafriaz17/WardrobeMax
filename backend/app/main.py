@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import mimetypes
 import os
@@ -6,9 +7,12 @@ import uuid
 from datetime import datetime
 from typing import List, Optional
 
+import numpy as np
+import requests
 from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
+from PIL import Image
 
 from app import schemas
 from app import auth as auth_utils
@@ -185,6 +189,18 @@ def _resolve_session(current: auth_utils.CurrentUser, session_id: Optional[str])
     return sess_res.data[0]["id"]
 
 
+def _image_embedding(image_bytes: bytes) -> np.ndarray:
+    """Simple handcrafted embedding: downscale to 16x16 RGB, flatten,
+    L2-normalize. No model/download needed -- captures dominant color and
+    coarse shape/layout, enough to power "find similar items" for a small
+    demo wardrobe (see docs/... discussion on why this project doesn't use
+    learned embeddings elsewhere -- this is the one case they're the right
+    tool, scoped to what's feasible without a model download)."""
+    img = Image.open(io.BytesIO(image_bytes)).convert("RGB").resize((16, 16))
+    vec = np.asarray(img, dtype=np.float32).flatten()
+    return vec / (np.linalg.norm(vec) or 1.0)
+
+
 def _load_wardrobe(current: auth_utils.CurrentUser) -> list[dict]:
     """Fetch the user's wardrobe items in the compact dict shape the LLM
     expects (id/type/color/formality/season)."""
@@ -299,6 +315,41 @@ def get_my_wardrobe(current: auth_utils.CurrentUser = Depends(auth_utils.get_cur
     on this client to its own rows."""
     res = current.db.table("wardrobe_items").select("*").execute()
     return res.data
+
+
+@app.get("/api/wardrobe/{item_id}/similar", response_model=List[schemas.WardrobeItemResponse])
+def get_similar_wardrobe_items(
+    item_id: str,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """Visual similarity search over the caller's own wardrobe (RLS-scoped,
+    same as get_my_wardrobe). Embeddings are computed on-the-fly per
+    request, not persisted -- fine at this wardrobe scale, see
+    _image_embedding()'s docstring for why a learned model isn't used."""
+    res = current.db.table("wardrobe_items").select("*").execute()
+    items = res.data
+
+    target = next((i for i in items if i["id"] == item_id), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Wardrobe item not found")
+
+    candidates = [i for i in items if i["id"] != item_id and i.get("status") == "ready"]
+    if not candidates or not target.get("image_url"):
+        return []
+
+    target_vec = _image_embedding(requests.get(target["image_url"], timeout=15).content)
+
+    scored = []
+    for item in candidates:
+        try:
+            vec = _image_embedding(requests.get(item["image_url"], timeout=15).content)
+        except Exception:
+            continue  # a broken/unreachable image shouldn't fail the whole search
+        similarity = float(np.dot(target_vec, vec))
+        scored.append((similarity, item))
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [item for _similarity, item in scored[:4]]
 
 
 @app.post("/api/wardrobe", response_model=schemas.WardrobeItemResponse, status_code=status.HTTP_201_CREATED)

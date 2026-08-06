@@ -89,6 +89,15 @@ export async function getWardrobe() {
 }
 
 /**
+ * Visual similarity search: other wardrobe items that look like this one.
+ * @param {string} itemId
+ */
+export async function getSimilarItems(itemId) {
+  const items = await request(`/api/wardrobe/${itemId}/similar`, { auth: true })
+  return items.map((item) => ({ ...item, image_url: resolveImageUrl(item.image_url) }))
+}
+
+/**
  * Uploads a clothing photo. The backend auto-tags and persists it in one step.
  * @param {File} file
  */
