@@ -17,6 +17,7 @@
 import { useState, useRef } from 'react'
 import { Plus, X, Camera, ImagePlus } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
+import CameraCapture from './CameraCapture.jsx'
 import { uploadItem } from '../services/api.js'
 
 // ── Tag chip colors by field ──────────────────────────────────────────────────
@@ -33,9 +34,9 @@ export default function UploadButton({ onUploaded }) {
   const [result,     setResult]     = useState(null)  // WardrobeItem | null
   const [error,      setError]      = useState(null)
   const [previewUrl, setPreviewUrl] = useState(null)  // blob URL for preview
+  const [cameraOpen, setCameraOpen] = useState(false)
 
-  const cameraInputRef = useRef(null)
-  const fileInputRef   = useRef(null)
+  const fileInputRef = useRef(null)
 
   function resetModal() {
     setLoading(false)
@@ -97,17 +98,7 @@ export default function UploadButton({ onUploaded }) {
         <Plus size={26} strokeWidth={2} aria-hidden="true" />
       </button>
 
-      {/* ── Hidden file inputs ───────────────────────────────────────────── */}
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        style={{ display: 'none' }}
-        onChange={onInputChange}
-        aria-hidden="true"
-        tabIndex={-1}
-      />
+      {/* ── Hidden file input (file-picker path) ────────────────────────── */}
       <input
         ref={fileInputRef}
         type="file"
@@ -147,7 +138,7 @@ export default function UploadButton({ onUploaded }) {
                 <button
                   id="upload-camera-btn"
                   className="upload-action-btn"
-                  onClick={() => cameraInputRef.current?.click()}
+                  onClick={() => setCameraOpen(true)}
                 >
                   <Camera size={28} strokeWidth={1.5} />
                   Take Photo
@@ -252,6 +243,15 @@ export default function UploadButton({ onUploaded }) {
             )}
           </div>
         </div>
+      )}
+
+      {/* ── Live camera capture ─────────────────────────────────────────── */}
+      {cameraOpen && (
+        <CameraCapture
+          facingMode="environment"
+          onCapture={(file) => { setCameraOpen(false); handleFile(file) }}
+          onClose={() => setCameraOpen(false)}
+        />
       )}
     </>
   )

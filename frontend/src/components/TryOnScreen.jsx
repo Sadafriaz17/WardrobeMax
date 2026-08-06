@@ -21,8 +21,9 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useLocation, Link } from 'react-router-dom'
-import { ZoomIn, ZoomOut, RotateCcw, PersonStanding, ImagePlus, Sparkles, Download, History, ChevronRight } from 'lucide-react'
+import { ZoomIn, ZoomOut, RotateCcw, PersonStanding, ImagePlus, Camera, Sparkles, Download, History, ChevronRight } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
+import CameraCapture from './CameraCapture.jsx'
 import { getTryOn, getTryOnJob, uploadPhoto } from '../services/api.js'
 import { useAuth } from '../context/AuthContext.jsx'
 
@@ -55,6 +56,7 @@ export default function TryOnScreen() {
   const [resultUrl,        setResultUrl]         = useState(null)
   const [error,            setError]             = useState(null)
   const [downloading,      setDownloading]       = useState(false)
+  const [cameraOpen,       setCameraOpen]        = useState(false)
 
   const photoInputRef = useRef(null)
   const pollRef = useRef(null) // interval id, so it can be cleared from anywhere (unmount, new submit, terminal state)
@@ -97,9 +99,13 @@ export default function TryOnScreen() {
     }
   }
 
-  async function handlePhotoChange(e) {
+  function handlePhotoChange(e) {
     const file = e.target.files?.[0]
     e.target.value = ''
+    handlePhotoFile(file)
+  }
+
+  async function handlePhotoFile(file) {
     if (!file) return
 
     if (personPreviewUrl) URL.revokeObjectURL(personPreviewUrl)
@@ -206,6 +212,15 @@ export default function TryOnScreen() {
         tabIndex={-1}
       />
 
+      {/* Live camera capture */}
+      {cameraOpen && (
+        <CameraCapture
+          facingMode="user"
+          onCapture={(file) => { setCameraOpen(false); handlePhotoFile(file) }}
+          onClose={() => setCameraOpen(false)}
+        />
+      )}
+
       {/* ── Main fitting-room card ──────────────────────────────────────── */}
       <div className="tryon-card">
         {/* Card header */}
@@ -250,6 +265,17 @@ export default function TryOnScreen() {
           >
             <ImagePlus size={14} strokeWidth={2} aria-hidden="true" />
             {uploadingPhoto ? 'Uploading…' : hasPhoto ? 'Change photo' : 'Upload your photo'}
+          </button>
+
+          <button
+            id="tryon-camera-btn"
+            className="photo-upload-btn"
+            onClick={() => setCameraOpen(true)}
+            aria-label="Take a photo with your camera"
+            disabled={uploadingPhoto}
+          >
+            <Camera size={14} strokeWidth={2} aria-hidden="true" />
+            Take Photo
           </button>
 
           {resultUrl && (

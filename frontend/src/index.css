@@ -1521,6 +1521,7 @@ input, textarea {
 .photo-upload-row {
   padding: 0 var(--sp-md) var(--sp-sm);
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-sm);
   background: var(--surface-wood-2);
   margin: 0 calc(-1 * var(--sp-md));
