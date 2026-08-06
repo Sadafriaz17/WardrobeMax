@@ -1,4 +1,4 @@
-# /ml/tagging — Clothing photo auto-tagging
+# /ml/tagging — Clothing photo auto-tagging + background removal
 
 Owner: ml-tagging branch. Do not edit outside this folder.
 
@@ -6,6 +6,12 @@ Given a photo of a single clothing item, `tag_image()` returns the four
 descriptive tags the backend needs to fill out a `WardrobeItem` row per
 `/shared/contracts/wardrobe_item.schema.json` (`id` and `image_url` are the
 backend's responsibility, not this function's).
+
+This folder also has `remove_background()` (see
+`remove_background.py`) — strips the background from the uploaded photo
+before it's tagged/stored, so wardrobe items look like isolated product
+shots instead of raw phone photos, and so what gets fed to `ml/tryon` as
+the garment image is closer to what CatVTON was actually trained on.
 
 ## Function signature
 
@@ -66,6 +72,33 @@ solo edit to `/shared/contracts`. Once confirmed, only the lists in
 
 Any field the model can't confidently place in its allowed set comes back
 as `"unknown"`.
+
+## Background removal (`remove_background`)
+
+```python
+from remove_background import remove_background
+
+cutout_bytes = remove_background(image_bytes)  # -> PNG bytes, transparent bg
+```
+
+- Input: raw image bytes (any format Pillow/rembg can decode).
+- Output: PNG bytes, same dimensions, background stripped to transparent.
+- Never raises — if the cutout itself fails for any reason, falls back to
+  the original image re-encoded as PNG, since this is a quality step and
+  shouldn't block an otherwise-good upload.
+- Runs locally via [rembg](https://github.com/danielgatis/rembg) (U^2-Net),
+  no API key needed, same "own the model locally" posture as the Ollama
+  tagging fallback below. Installed as `rembg[cpu]` — plain `rembg` does
+  *not* pull in `onnxruntime` (it's an extra, not a hard dependency) and
+  will fail at call time without it. **First call in a fresh environment
+  downloads ~176MB of model weights** from GitHub releases (cached under
+  `~/.u2net` after that) — expect the first upload after a fresh
+  `pip install` to be slower than usual.
+- Cutout only — doesn't touch wrinkle/fold texture on the garment itself.
+  A bilateral-filter smoothing pass was tried and reverted (didn't
+  meaningfully improve real photos, and any generative "flatten this
+  shirt" alternative carries the same distortion risk seen in try-on
+  below) — the real fix for a flat/pressed look is the source photo.
 
 ## Setup
 
