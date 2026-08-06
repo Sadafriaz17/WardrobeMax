@@ -19,7 +19,7 @@ import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Pencil, Trash2, X, Check, Sparkles, Heart } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
-import { updateItem, deleteItem } from '../services/api.js'
+import { updateItem, deleteItem, getSimilarItems } from '../services/api.js'
 
 const FORMALITY_OPTIONS = ['casual', 'semi-formal', 'formal']
 const SEASON_OPTIONS = ['summer', 'winter', 'all-season']
@@ -69,6 +69,20 @@ function EditItemModal({ item, onClose, onSaved }) {
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const [similar, setSimilar] = useState(null) // null = not searched yet
+  const [loadingSimilar, setLoadingSimilar] = useState(false)
+
+  async function handleFindSimilar() {
+    setLoadingSimilar(true)
+    try {
+      setSimilar(await getSimilarItems(item.id))
+    } catch (err) {
+      console.error('getSimilarItems failed:', err)
+      setSimilar([])
+    } finally {
+      setLoadingSimilar(false)
+    }
+  }
 
   async function handleSave(e) {
     e.preventDefault()
@@ -180,6 +194,51 @@ function EditItemModal({ item, onClose, onSaved }) {
             {saving ? <span className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} /> : 'Save changes'}
           </button>
         </form>
+
+        {/* Visual similarity search -- embeddings computed on-the-fly,
+            see backend/app/main.py's get_similar_wardrobe_items */}
+        <div style={{ marginTop: 20 }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ width: '100%' }}
+            onClick={handleFindSimilar}
+            disabled={loadingSimilar}
+          >
+            {loadingSimilar ? (
+              <span className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} />
+            ) : (
+              <>
+                <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
+                Find Similar Items
+              </>
+            )}
+          </button>
+
+          {similar && similar.length === 0 && !loadingSimilar && (
+            <p style={{ marginTop: 12, fontSize: 13, color: 'var(--ink-3)', textAlign: 'center' }}>
+              No similar items found yet.
+            </p>
+          )}
+
+          {similar && similar.length > 0 && (
+            <div className="picks-strip" role="list" style={{ marginTop: 12 }}>
+              {similar.map((s) => (
+                <div key={s.id} className="pick-item" role="listitem">
+                  <div className="pick-tile">
+                    <ItemImage
+                      src={s.image_url}
+                      alt={`${s.color} ${s.type}`}
+                      monogram={(s.type || '?').slice(0, 2).toUpperCase()}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  </div>
+                  <span className="pick-label">{s.type}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
