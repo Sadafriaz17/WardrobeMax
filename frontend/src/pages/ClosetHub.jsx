@@ -10,27 +10,29 @@
  * desktop, bottom sheet on mobile <860px) with a preview + a CTA into the
  * corresponding full page.
  *
- * 3 hotspots this build: Stylist, Wardrobe, Outfits. "Today's Pick" is
- * intentionally excluded (deferred by the project owner) — no stub, no
- * fake data, just not present, so nothing non-functional is on display.
+ * 4 hotspots: Stylist, Wardrobe, Outfits, Today's Pick.
  *
- * Real data: Wardrobe and Outfits panels call the exact same endpoints
- * (getWardrobe / getTryOnHistory) the full Closet and Your Outfits pages
- * already use. The Stylist panel's chat exchange is a static illustrative
- * teaser (matches the source design's intent as a preview, not the live
- * chat) — the one panel that isn't live data, by design.
+ * Real data: Wardrobe, Outfits, and Today's Pick panels call the exact
+ * same endpoints (getWardrobe / getTryOnHistory / getTodaysPick) the full
+ * Closet, Your Outfits, and Hub-only daily-pick logic already use.
+ * Today's Pick is generated once per calendar day server-side (see
+ * GET /api/wardrobe/todays-pick) -- revisiting the Hub the same day never
+ * re-triggers the LLM. The Stylist panel's chat exchange is a static
+ * illustrative teaser (matches the source design's intent as a preview,
+ * not the live chat) — the one panel that isn't live data, by design.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import ItemImage from '../components/ItemImage.jsx'
-import { getWardrobe, getTryOnHistory } from '../services/api.js'
+import { getWardrobe, getTryOnHistory, getTodaysPick } from '../services/api.js'
 
 const HOTSPOT_ORIGIN = {
-  stylist:  '25% 45%',
-  wardrobe: '74% 35%',
-  outfits:  '91% 75%',
+  stylist:    '25% 45%',
+  wardrobe:   '74% 35%',
+  outfits:    '91% 75%',
+  todaysPick: '51% 50%',
 }
 const ZOOM_SCALE = 1.4
 const MOBILE_BREAKPOINT = 860
@@ -43,10 +45,11 @@ function formatDate(value) {
 
 // ── Nav (shared shape, rendered as a desktop rail or a mobile pill bar) ─────
 const NAV_ITEMS = [
-  { key: null,        label: 'Room',    icon: <span className="hub-nav-icon" /> },
-  { key: 'wardrobe',  label: 'Closet',  icon: <span className="hub-nav-icon" /> },
-  { key: 'stylist',   label: 'Stylist', icon: <span className="hub-nav-icon stylist" /> },
-  { key: 'outfits',   label: 'Outfits', icon: <span className="hub-nav-icon circle" /> },
+  { key: null,         label: 'Room',         icon: <span className="hub-nav-icon" /> },
+  { key: 'wardrobe',   label: 'Closet',       icon: <span className="hub-nav-icon" /> },
+  { key: 'stylist',    label: 'Stylist',      icon: <span className="hub-nav-icon stylist" /> },
+  { key: 'outfits',    label: 'Outfits',      icon: <span className="hub-nav-icon circle" /> },
+  { key: 'todaysPick', label: "Today's Pick", icon: <span className="hub-nav-icon triangle" /> },
 ]
 
 function HubNav({ activePanel, onSelect, mobile }) {
@@ -187,6 +190,61 @@ function OutfitsPanelContent({ items, loading, goTo }) {
   )
 }
 
+const PICK_SLOTS = [
+  { key: 'top', label: 'Top' },
+  { key: 'bottom', label: 'Bottom' },
+  { key: 'shoes', label: 'Shoes' },
+  { key: 'accessory', label: 'Accessory' },
+]
+
+function TodaysPickPanelContent({ pick, loading, wardrobeItems, goTo }) {
+  const itemsById = Object.fromEntries(wardrobeItems.map((item) => [item.id, item]))
+  const slots = pick
+    ? PICK_SLOTS.map(({ key, label }) => ({ label, item: itemsById[pick.outfit?.[key]] })).filter((s) => s.item)
+    : []
+
+  return (
+    <>
+      <p className="hub-panel-eyebrow">Today's Pick</p>
+      <h2 className="hub-panel-title">Ready to wear</h2>
+      {loading ? (
+        <div className="hub-wardrobe-grid">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="hub-wardrobe-tile skeleton" />
+          ))}
+        </div>
+      ) : pick?.empty_wardrobe ? (
+        <p className="hub-panel-empty">{pick.reasoning}</p>
+      ) : slots.length ? (
+        <>
+          <div className="hub-wardrobe-grid">
+            {slots.map(({ label, item }) => (
+              <div key={label} className="hub-wardrobe-tile">
+                <ItemImage
+                  src={item.image_url}
+                  alt={`${item.color} ${item.type}`}
+                  monogram={item.type.slice(0, 2).toUpperCase()}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              </div>
+            ))}
+          </div>
+          <p className="hub-panel-empty">{pick?.reasoning}</p>
+        </>
+      ) : (
+        <p className="hub-panel-empty">Couldn't put together a pick today — try the full Stylist instead.</p>
+      )}
+      <button
+        type="button"
+        className="btn-primary"
+        onClick={() => goTo('/stylist')}
+      >
+        Open full Stylist →
+      </button>
+    </>
+  )
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function ClosetHub() {
   const navigate = useNavigate()
@@ -197,6 +255,8 @@ export default function ClosetHub() {
   const [wardrobeLoading, setWardrobeLoading] = useState(true)
   const [outfits, setOutfits] = useState([])
   const [outfitsLoading, setOutfitsLoading] = useState(true)
+  const [todaysPick, setTodaysPick] = useState(null)
+  const [todaysPickLoading, setTodaysPickLoading] = useState(true)
   const [exiting, setExiting] = useState(false)
 
   useEffect(() => {
@@ -214,6 +274,10 @@ export default function ClosetHub() {
       .then((res) => setOutfits(res.items))
       .catch((err) => console.error('getTryOnHistory failed:', err))
       .finally(() => setOutfitsLoading(false))
+    getTodaysPick()
+      .then(setTodaysPick)
+      .catch((err) => console.error('getTodaysPick failed:', err))
+      .finally(() => setTodaysPickLoading(false))
   }, [])
 
   function closePanel() { setActivePanel(null) }
@@ -289,6 +353,15 @@ export default function ClosetHub() {
               style={{ top: '75%', left: '91%' }}
             />
             <div className="hub-hotspot-label" style={{ top: '68%', left: '91%' }}>Outfits</div>
+
+            <button
+              type="button"
+              aria-label="See today's outfit pick"
+              onClick={() => setActivePanel('todaysPick')}
+              className="hub-hotspot"
+              style={{ top: '50%', left: '51%' }}
+            />
+            <div className="hub-hotspot-label" style={{ top: '43%', left: '51%' }}>Today's Pick</div>
           </div>
         </div>
       </div>
@@ -312,6 +385,9 @@ export default function ClosetHub() {
           )}
           {activePanel === 'outfits' && (
             <OutfitsPanelContent items={outfits} loading={outfitsLoading} goTo={goTo} />
+          )}
+          {activePanel === 'todaysPick' && (
+            <TodaysPickPanelContent pick={todaysPick} loading={todaysPickLoading} wardrobeItems={wardrobeItems} goTo={goTo} />
           )}
         </aside>
       )}

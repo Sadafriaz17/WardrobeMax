@@ -89,6 +89,16 @@ export async function getWardrobe() {
 }
 
 /**
+ * Today's cached AI outfit pick (Hub's 4th doorway). Generated once per
+ * calendar day server-side -- calling this repeatedly the same day returns
+ * the same cached pick, no new LLM call.
+ * @returns {Promise<{occasion, outfit: {top,bottom,shoes,accessory}, reasoning, generated_date, empty_wardrobe}>}
+ */
+export async function getTodaysPick() {
+  return request('/api/wardrobe/todays-pick', { auth: true })
+}
+
+/**
  * Visual similarity search: other wardrobe items that look like this one.
  * @param {string} itemId
  */

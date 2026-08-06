@@ -520,6 +520,65 @@ def delete_wardrobe_item(
     return None
 
 
+DEFAULT_DAILY_PICK_OCCASION = "everyday wear"
+
+
+@app.get("/api/wardrobe/todays-pick", response_model=schemas.TodaysPickResponse)
+def get_todays_pick(current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user)):
+    """
+    Hub's 4th doorway. Caches one AI outfit pick per calendar day on the
+    caller's own `users` row (today_pick / today_pick_date) so revisiting
+    the Hub within the same day never re-calls the LLM -- matches this
+    feature's own "today's pick" framing (see docs/todays-pick-migration.sql).
+
+    Reuses the exact same generation step as POST /api/chat/recommend
+    (_load_wardrobe + ml_stubs.recommend_outfit) but with a fixed generic
+    occasion instead of a user-typed one, and skips chat_sessions /
+    stylist_recommendations entirely -- this isn't a chat turn, so none of
+    that machinery's session/history semantics apply.
+    """
+    wardrobe_dicts = _load_wardrobe(current)
+    if not wardrobe_dicts:
+        # Nothing to pick from yet -- return a friendly empty state and
+        # don't touch the cache columns, so the very next item upload
+        # makes this endpoint start generating for real, same day.
+        return schemas.TodaysPickResponse(
+            occasion=DEFAULT_DAILY_PICK_OCCASION,
+            outfit=schemas.OutfitPick(),
+            reasoning="Add a few pieces to your closet and today's pick will show up here.",
+            generated_date=datetime.utcnow().date().isoformat(),
+            empty_wardrobe=True,
+        )
+
+    today = datetime.utcnow().date().isoformat()
+    if current.profile.get("today_pick_date") == today and current.profile.get("today_pick"):
+        cached = current.profile["today_pick"]
+        return schemas.TodaysPickResponse(
+            occasion=cached.get("occasion", DEFAULT_DAILY_PICK_OCCASION),
+            outfit=schemas.OutfitPick(**cached.get("outfit", {})),
+            reasoning=cached.get("reasoning", ""),
+            generated_date=today,
+        )
+
+    result = ml_stubs.recommend_outfit(
+        DEFAULT_DAILY_PICK_OCCASION,
+        wardrobe_dicts,
+        style_preference=current.profile.get("style_preference"),
+    )
+
+    cache_payload = {"occasion": result["occasion"], "outfit": result["outfit"], "reasoning": result["reasoning"]}
+    current.db.table("users").update(
+        {"today_pick": cache_payload, "today_pick_date": today}
+    ).eq("id", current.profile["id"]).execute()
+
+    return schemas.TodaysPickResponse(
+        occasion=result["occasion"],
+        outfit=schemas.OutfitPick(**result["outfit"]),
+        reasoning=result["reasoning"],
+        generated_date=today,
+    )
+
+
 # ==========================================
 # 3. OUTFIT ENDPOINTS
 # ==========================================

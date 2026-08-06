@@ -50,6 +50,11 @@ create table public.users (
     -- Public Supabase Storage URL, same wardrobe-images bucket/pathing as
     -- everything else -- see backend/app/main.py's _upload_to_storage.
     model_image_url   text,
+    -- Cached "Today's Pick" (Hub's 4th doorway) -- one AI outfit pick per
+    -- calendar day, regenerated only when today_pick_date is stale. See
+    -- docs/todays-pick-migration.sql and GET /api/wardrobe/todays-pick.
+    today_pick        jsonb,
+    today_pick_date   date,
     created_at        timestamptz not null default now(),
     updated_at        timestamptz not null default now()
 );
