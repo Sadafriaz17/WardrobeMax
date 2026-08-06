@@ -102,15 +102,21 @@ function Reveal({ as: Tag = 'div', className = '', children, ...rest }) {
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-function LandingNav({ ctaTo }) {
+function LandingNav({ ctaTo, user }) {
+  const displayName = user?.username || (user?.email ? user.email.split('@')[0] : null)
   return (
     <nav className="landing-nav" aria-label="Site navigation">
       <Link to="/" className="wordmark" style={{ textDecoration: 'none' }}>
         Wardrobe<em>Max</em>
       </Link>
-      <Link to={ctaTo} className="landing-nav-cta" id="nav-enter-closet">
-        Enter your closet →
-      </Link>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        {displayName && (
+          <span className="landing-nav-greeting" id="nav-greeting">Hi, {displayName}</span>
+        )}
+        <Link to={ctaTo} className="landing-nav-cta" id="nav-enter-closet">
+          Enter your closet →
+        </Link>
+      </div>
     </nav>
   )
 }
@@ -224,7 +230,7 @@ export default function LandingPage() {
 
   return (
     <div className="page-fade">
-      <LandingNav ctaTo={ctaTo} />
+      <LandingNav ctaTo={ctaTo} user={user} />
       <HeroSection ctaTo={ctaTo} />
       <HowItWorksSection />
       <DoorwaysSection />

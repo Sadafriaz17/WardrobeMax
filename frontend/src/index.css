@@ -1664,6 +1664,16 @@ input, textarea {
   transition: opacity 0.18s, transform 0.18s var(--ease-out);
 }
 .landing-nav-cta:hover { opacity: 0.88; transform: translateY(-1px); }
+.landing-nav-greeting {
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .landing-nav-greeting { display: none; }
+}
 
 /* ── Hero ────────────────────────────────────────────────── */
 .landing-hero {
