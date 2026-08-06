@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import logging
 import mimetypes
 import os
 import uuid
@@ -41,6 +42,8 @@ from memory import (  # type: ignore
     clear_palette,
     extract_preferences_from_text,
 )
+
+log = logging.getLogger(__name__)
 
 app = FastAPI(
     title="WardrobeMax API",
@@ -317,6 +320,19 @@ def get_my_wardrobe(current: auth_utils.CurrentUser = Depends(auth_utils.get_cur
     return res.data
 
 
+# Pixel-embedding cosine similarity alone doesn't separate garment *type* --
+# measured on real wardrobe data, a pink blouse scored higher against a blue
+# formal shirt (0.86) than an actual matching white formal shirt did (0.80).
+# So candidates are filtered to the target's own `type` tag first (garment
+# shape is a much stronger similarity signal than raw pixels), and only
+# ranked by embedding similarity within that group -- falls back to
+# cross-type search if the wardrobe has nothing else of that type. Same-type
+# scores run lower on average (garment shape is already controlled for, so
+# what's left is mostly color/pattern), hence the two different thresholds.
+_SIMILARITY_THRESHOLD_SAME_TYPE = 0.7
+_SIMILARITY_THRESHOLD_CROSS_TYPE = 0.85
+
+
 @app.get("/api/wardrobe/{item_id}/similar", response_model=List[schemas.WardrobeItemResponse])
 def get_similar_wardrobe_items(
     item_id: str,
@@ -337,19 +353,48 @@ def get_similar_wardrobe_items(
     if not candidates or not target.get("image_url"):
         return []
 
-    target_vec = _image_embedding(requests.get(target["image_url"], timeout=15).content)
+    # Same-type pool gets 3 results (not 2): garment shape is already
+    # controlled for, so a 3rd result is still meaningfully "similar," just
+    # ranked slightly lower on color/pattern -- unlike the cross-type
+    # fallback, where a 3rd result starts pulling in genuinely unrelated
+    # garments (see _SIMILARITY_THRESHOLD_CROSS_TYPE's docstring).
+    same_type = [i for i in candidates if i.get("type") == target.get("type")]
+    if same_type:
+        pool, threshold, top_n = same_type, _SIMILARITY_THRESHOLD_SAME_TYPE, 3
+    else:
+        pool, threshold, top_n = candidates, _SIMILARITY_THRESHOLD_CROSS_TYPE, 2
+
+    try:
+        target_vec = _image_embedding(requests.get(target["image_url"], timeout=15).content)
+    except Exception as exc:
+        # Fail loud here specifically: if *this* fetch fails, there's no
+        # search to run at all, and silently returning [] would be
+        # indistinguishable from "genuinely nothing similar" -- a real
+        # network blip should surface as an error, not an empty result.
+        log.warning("similar-items: failed to fetch target image %s: %s", item_id, exc)
+        raise HTTPException(status_code=502, detail="Could not load this item's image to compare -- check your connection and try again.")
 
     scored = []
-    for item in candidates:
+    skipped = 0
+    for item in pool:
         try:
             vec = _image_embedding(requests.get(item["image_url"], timeout=15).content)
-        except Exception:
-            continue  # a broken/unreachable image shouldn't fail the whole search
+        except Exception as exc:
+            # A single broken/unreachable candidate image shouldn't fail the
+            # whole search -- but log it, so "no similar items" caused by a
+            # network blip is diagnosable instead of looking identical to
+            # "genuinely nothing similar in this wardrobe."
+            log.warning("similar-items: skipping candidate %s, image fetch failed: %s", item["id"], exc)
+            skipped += 1
+            continue
         similarity = float(np.dot(target_vec, vec))
         scored.append((similarity, item))
 
+    if skipped:
+        log.info("similar-items: %d/%d candidates skipped due to fetch failures for item %s", skipped, len(pool), item_id)
+
     scored.sort(key=lambda pair: pair[0], reverse=True)
-    return [item for _similarity, item in scored[:4]]
+    return [item for similarity, item in scored[:top_n] if similarity >= threshold]
 
 
 @app.post("/api/wardrobe", response_model=schemas.WardrobeItemResponse, status_code=status.HTTP_201_CREATED)
