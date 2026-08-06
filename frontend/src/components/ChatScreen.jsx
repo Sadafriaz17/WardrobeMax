@@ -927,7 +927,7 @@ export default function ChatScreen() {
           </div>
 
           {historyError && (
-            <div style={{ margin: 'var(--sp-sm) 0', color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+            <div style={{ margin: 'var(--sp-sm) 0', color: '#fff', fontSize: 13, background: '#c82828', padding: '8px 12px', borderRadius: 8 }}>
               {historyError}
             </div>
           )}

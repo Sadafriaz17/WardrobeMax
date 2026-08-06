@@ -193,7 +193,7 @@ export default function UploadButton({ onUploaded }) {
                 )}
 
                 {error && (
-                  <div style={{ marginTop: 12, color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+                  <div style={{ marginTop: 12, color: '#fff', fontSize: 13, background: '#c82828', padding: '8px 12px', borderRadius: 8 }}>
                     {error}
                   </div>
                 )}
@@ -216,19 +216,30 @@ export default function UploadButton({ onUploaded }) {
                 >
                   <ItemImage
                     src={result.image_url}
-                    alt={`${result.color} ${result.type}`}
-                    monogram={result.type.slice(0, 2).toUpperCase()}
+                    alt={result.type ? `${result.color} ${result.type}` : 'New item'}
+                    monogram={(result.type || '?').slice(0, 2).toUpperCase()}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 </div>
 
-                {/* Tag chips */}
-                <div className="tag-chips">
-                  <span className={TAG_CLASSES.type}>{result.type}</span>
-                  <span className={TAG_CLASSES.color}>{result.color}</span>
-                  <span className={TAG_CLASSES.formality}>{result.formality}</span>
-                  <span className={TAG_CLASSES.season}>{result.season}</span>
-                </div>
+                {/* Tags aren't known yet if the item is still being tagged
+                    in the background (status='processing', worker hasn't
+                    finished) -- only render chips once they're real. */}
+                {result.status === 'processing' ? (
+                  <div style={{ textAlign: 'center' }}>
+                    <span className="spinner spinner-camel" aria-hidden="true" />
+                    <p style={{ marginTop: 12, fontSize: 14, color: 'var(--ink-2)', fontStyle: 'italic' }}>
+                      Tagging in the background — it'll finish in your closet.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="tag-chips">
+                    <span className={TAG_CLASSES.type}>{result.type}</span>
+                    <span className={TAG_CLASSES.color}>{result.color}</span>
+                    <span className={TAG_CLASSES.formality}>{result.formality}</span>
+                    <span className={TAG_CLASSES.season}>{result.season}</span>
+                  </div>
+                )}
 
                 {/* Add button */}
                 <button

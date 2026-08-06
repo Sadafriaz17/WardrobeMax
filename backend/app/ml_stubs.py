@@ -68,8 +68,15 @@ def tag_image(image_bytes: bytes) -> dict:
     Delegates to the real ml/tagging implementation (Gemini primary, Ollama
     fallback). ml/tagging's tag_image() takes a file path or URL, not raw
     bytes, so this writes the bytes to a temp file first.
+
+    Suffix must be .png, not .jpg: the caller is always the post-
+    remove_background() cutout (see worker.py's handle_item_job), which is
+    always PNG. tag_image.py guesses the MIME type it sends to the vision
+    API purely from this extension -- a .jpg suffix on real PNG bytes
+    declares "image/jpeg" for content that isn't, which was silently
+    corrupting every tagging call since background removal was added.
     """
-    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         tmp.write(image_bytes)
         tmp_path = tmp.name
     try:

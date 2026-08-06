@@ -306,7 +306,7 @@ export default function TryOnScreen() {
         </div>
 
         {error && (
-          <div style={{ margin: '0 var(--sp-md) var(--sp-sm)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+          <div style={{ margin: '0 var(--sp-md) var(--sp-sm)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, color: '#fff', fontSize: 13, background: '#c82828', padding: '8px 12px', borderRadius: 8 }}>
             <span>{error}</span>
             <button
               type="button"

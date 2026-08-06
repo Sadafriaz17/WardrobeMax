@@ -79,6 +79,13 @@ def _persist_tryon_result(user_id: str, result_image_url: str) -> str:
 
 # ── jobs row helpers ─────────────────────────────────────────────────────────
 
+def _get_job(job_id: str) -> dict:
+    res = db.table("jobs").select("*").eq("job_id", job_id).execute()
+    if not res.data:
+        raise RuntimeError(f"jobs row not found for job_id={job_id}")
+    return res.data[0]
+
+
 def _mark_processing(job_id: str) -> dict:
     res = db.table("jobs").update({"status": "processing"}).eq("job_id", job_id).execute()
     if not res.data:
@@ -98,6 +105,16 @@ def _mark_failed(job_id: str, error: str) -> None:
 
 def handle_tryon_job(message: dict) -> None:
     job_id = message["job_id"]
+    # Guard against redelivery: if the ack for a previous delivery of this
+    # exact message never reached RabbitMQ (e.g. the connection dropped
+    # right after the job finished -- see the heartbeat note on the
+    # connection below), the same message comes back on reconnect. The DB
+    # is the source of truth, so skip re-running paid inference for work
+    # that's already done rather than double-charging Modal.
+    if _get_job(job_id)["status"] in ("ready", "failed"):
+        log.info("tryon job %s already finished, skipping redelivery", job_id)
+        return
+
     job_row = _mark_processing(job_id)
     payload = job_row["payload"]  # DB payload -- source of truth, not the wire message
     user_id = payload["user_id"]
@@ -135,6 +152,11 @@ def handle_tryon_job(message: dict) -> None:
 
 def handle_item_job(message: dict) -> None:
     job_id = message["job_id"]
+    # See handle_tryon_job's comment -- same redelivery guard.
+    if _get_job(job_id)["status"] in ("ready", "failed"):
+        log.info("item job %s already finished, skipping redelivery", job_id)
+        return
+
     job_row = _mark_processing(job_id)
     payload = job_row["payload"]
     user_id = payload["user_id"]
@@ -189,7 +211,19 @@ def _on_message(channel, method, _properties, body, queue_name):
 
 
 def main():
-    connection = pika.BlockingConnection(pika.URLParameters(RABBITMQ_URL))
+    # heartbeat=0 disables RabbitMQ's heartbeat check on this connection.
+    # A try-on job blocks the whole callback (and therefore pika's ioloop)
+    # for minutes doing the Modal call -- with a normal heartbeat timeout,
+    # RabbitMQ kills the connection mid-job since nothing answers the
+    # heartbeat, and the *next* thing the worker does (ack the now-finished
+    # job) throws "Transport indicated EOF" against a connection that's
+    # already dead. This worker's messages are one-at-a-time (prefetch=1)
+    # and long-blocking by nature, so heartbeat liveness detection doesn't
+    # add anything here -- a genuinely dead connection still surfaces
+    # immediately on the next real I/O.
+    params = pika.URLParameters(RABBITMQ_URL)
+    params.heartbeat = 0
+    connection = pika.BlockingConnection(params)
     channel = connection.channel()
     channel.basic_qos(prefetch_count=1)
 

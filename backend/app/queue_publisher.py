@@ -45,6 +45,27 @@ def publish_job(queue_name: str, payload: dict) -> None:
     no-ops if it already exists with matching options) and means the
     publisher never depends on the worker having started first.
     """
+    try:
+        _publish(queue_name, payload)
+    except (
+        pika.exceptions.AMQPConnectionError,
+        pika.exceptions.StreamLostError,
+        pika.exceptions.ChannelWrongStateError,
+        OSError,
+    ):
+        # The cached singleton connection went stale (RabbitMQ silently
+        # closes a connection that misses a heartbeat -- e.g. sitting idle
+        # between uploads) -- `_connection.is_closed` only reflects state
+        # pika already knows about, so it stays False until an actual I/O
+        # attempt fails with "Transport indicated EOF". Force a fresh
+        # connection and retry exactly once.
+        global _connection, _channel
+        _connection = None
+        _channel = None
+        _publish(queue_name, payload)
+
+
+def _publish(queue_name: str, payload: dict) -> None:
     channel = _get_channel()
     channel.queue_declare(queue=queue_name, durable=True)
     channel.basic_publish(

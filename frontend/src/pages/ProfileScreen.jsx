@@ -95,7 +95,7 @@ export default function ProfileScreen() {
         </div>
 
         {error && (
-          <div style={{ color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+          <div style={{ color: '#fff', fontSize: 13, background: '#c82828', padding: '8px 12px', borderRadius: 8 }}>
             {error}
           </div>
         )}

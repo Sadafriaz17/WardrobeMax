@@ -593,7 +593,7 @@ export default function TryOnHistory() {
 
           {/* Error banner */}
           {error && (
-            <div style={{ margin: 'var(--sp-sm) var(--sp-md) 0', color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+            <div style={{ margin: 'var(--sp-sm) var(--sp-md) 0', color: '#fff', fontSize: 13, background: '#c82828', padding: '8px 12px', borderRadius: 8 }}>
               {error}
             </div>
           )}
@@ -673,7 +673,7 @@ export default function TryOnHistory() {
         <>
           {/* Chat history error banner */}
           {chatError && (
-            <div style={{ margin: 'var(--sp-sm) var(--sp-md) 0', color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+            <div style={{ margin: 'var(--sp-sm) var(--sp-md) 0', color: '#fff', fontSize: 13, background: '#c82828', padding: '8px 12px', borderRadius: 8 }}>
               {chatError}
             </div>
           )}
