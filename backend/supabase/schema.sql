@@ -18,6 +18,10 @@ create type tryon_status          as enum ('pending', 'processing', 'completed',
 -- Styling signal for the AI stylist (dress vs. shirt+jeans, etc). Matches
 -- app/models.py's style_preference_enum on the current MySQL schema.
 create type style_preference_type as enum ('feminine', 'masculine', 'no_preference');
+-- Event-driven jobs (RabbitMQ) -- see docs/jobs-table-migration.sql.
+create type job_type              as enum ('tryon', 'item_process');
+create type job_status            as enum ('queued', 'processing', 'ready', 'failed');
+create type wardrobe_item_status  as enum ('processing', 'ready', 'failed');
 
 -- -----------------------------------------------------------
 -- 2. HELPER: auto-update `updated_at` on any row change
@@ -94,10 +98,13 @@ create table public.wardrobe_items (
     id          uuid primary key default gen_random_uuid(),
     user_id     uuid not null references public.users(id) on delete cascade,
     image_url   text not null,
-    type        text not null,
-    color       text not null,
-    formality   formality_type not null,
-    season      season_type not null,
+    -- Nullable: null until the item.jobs worker finishes background-removal
+    -- + tagging (status='processing' until then). See jobs-table-migration.sql.
+    type        text,
+    color       text,
+    formality   formality_type,
+    season      season_type,
+    status      wardrobe_item_status not null default 'ready',
     created_at  timestamptz not null default now(),
     updated_at  timestamptz not null default now()
 );
@@ -206,8 +213,32 @@ create table public.tryon_request_items (
 create index idx_tryon_request_items_request_id on public.tryon_request_items(tryon_request_id);
 create index idx_tryon_request_items_wardrobe_item_id on public.tryon_request_items(wardrobe_item_id);
 
+-- -----------------------------------------------------------
+-- 9. JOBS  (RabbitMQ job tracking -- the DB is the source of
+--    truth for status, RabbitMQ is transport only. See
+--    docs/jobs-table-migration.sql for the full writeup.)
+-- -----------------------------------------------------------
+create table public.jobs (
+    job_id      uuid primary key default gen_random_uuid(),
+    user_id     uuid not null references public.users(id) on delete cascade,
+    type        job_type not null,
+    status      job_status not null default 'queued',
+    payload     jsonb not null,
+    result      jsonb,
+    error       text,
+    created_at  timestamptz not null default now(),
+    updated_at  timestamptz not null default now()
+);
+
+create trigger trg_jobs_updated_at
+before update on public.jobs
+for each row execute function public.set_updated_at();
+
+create index idx_jobs_user_id on public.jobs(user_id);
+create index idx_jobs_status  on public.jobs(status);
+
 -- =========================================================
--- 9. ROW LEVEL SECURITY — this is what actually makes each
+-- 10. ROW LEVEL SECURITY — this is what actually makes each
 --    user's data private and separate from every other user
 -- =========================================================
 alter table public.users                    enable row level security;
@@ -220,6 +251,7 @@ alter table public.stylist_recommendations   enable row level security;
 alter table public.recommendation_items      enable row level security;
 alter table public.tryon_requests            enable row level security;
 alter table public.tryon_request_items       enable row level security;
+alter table public.jobs                      enable row level security;
 
 -- USERS: a user can only see/edit their own profile row
 create policy "users can view own profile"
@@ -285,8 +317,14 @@ create policy "own tryon request items - all"
   using (exists (select 1 from public.tryon_requests t where t.id = tryon_request_id and t.user_id = auth.uid()))
   with check (exists (select 1 from public.tryon_requests t where t.id = tryon_request_id and t.user_id = auth.uid()));
 
+-- JOBS: users can create and read their own jobs; only the backend, via the
+-- service-role key (bypasses RLS entirely), writes status/result/error --
+-- no update/delete policy for regular users on this table.
+create policy "own jobs - select" on public.jobs for select using (auth.uid() = user_id);
+create policy "own jobs - insert" on public.jobs for insert with check (auth.uid() = user_id);
+
 -- =========================================================
--- 10. SEED DATA
+-- 11. SEED DATA
 -- NOTE: You can no longer hardcode 'test_user_1' — every user_id
 -- must be a real UUID that exists in auth.users. To seed test data:
 --   1. Sign up a test account via Supabase Auth (dashboard -> Authentication -> Add user)

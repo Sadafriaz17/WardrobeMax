@@ -13,6 +13,12 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from app import schemas
 from app import auth as auth_utils
 from app import ml_stubs
+from app import queue_publisher
+
+# Sync fallback for try-on, kept only until the worker path (backend/worker.py)
+# is proven in production -- then this flag and the branch it guards get
+# deleted. Default (unset/anything other than "1") is the new async path.
+SYNC_TRYON = os.environ.get("SYNC_TRYON") == "1"
 
 # Conversation-memory helpers (ml/chatbot). These are pure functions over the
 # per-session state dict — see ml/chatbot/memory.py for the state shape.
@@ -318,30 +324,70 @@ def upload_wardrobe_item(
     current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
 ):
     """
-    Upload a clothing photo. The background is stripped first (ml_stubs.
-    remove_background) so the item is stored and displayed as an isolated
-    product-style cutout instead of the raw phone photo — this is also what
-    later gets fed to ml/tryon as the garment image, and CatVTON expects
-    flat/ghost-mannequin-style garment shots, not busy backgrounds. The
-    cutout is then auto-tagged (type, color, formality, season) via
-    ml_stubs.tag_image — see that module for how to swap in the real
-    Gemini/Ollama vision pipeline.
+    Upload a clothing photo.
+
+    Default (async): uploads the raw photo to Storage immediately (fast --
+    just a Storage call, not the slow part) as a placeholder image_url,
+    inserts a wardrobe_items row with status='processing' and null tag
+    fields, publishes to item.jobs, and returns that row right away.
+    backend/worker.py:handle_item_job does background-removal (ml_stubs.
+    remove_background) + auto-tagging (ml_stubs.tag_image) in the
+    background, replaces image_url with the cutout, and flips status to
+    'ready' once done. The closet screen polls/refetches (see ClosetScreen
+    in App.jsx) until it flips.
+
+    SYNC_TRYON=1 (same flag as the try-on route -- both are "fall back to
+    fully inline" during the same transition window, not two separate
+    flags) keeps the original fully-inline behavior.
     """
     image_bytes = image.file.read()
-    cutout_bytes = ml_stubs.remove_background(image_bytes)
-    image_url = _upload_to_storage(current, cutout_bytes, "cutout.png", "image/png")
-    tags = ml_stubs.tag_image(cutout_bytes)
 
-    payload = {
+    if SYNC_TRYON:
+        cutout_bytes = ml_stubs.remove_background(image_bytes)
+        image_url = _upload_to_storage(current, cutout_bytes, "cutout.png", "image/png")
+        tags = ml_stubs.tag_image(cutout_bytes)
+        payload = {
+            "user_id": current.profile["id"],
+            "image_url": image_url,
+            "type": tags["type"],
+            "color": tags["color"],
+            "formality": tags["formality"],
+            "season": tags["season"],
+            "status": "ready",
+        }
+        res = current.db.table("wardrobe_items").insert(payload).execute()
+        return res.data[0]
+
+    # -- Async path (default) --
+    raw_url = _upload_to_storage(
+        current, image_bytes, image.filename or "upload.jpg", image.content_type or "image/jpeg"
+    )
+
+    item_row = current.db.table("wardrobe_items").insert({
         "user_id": current.profile["id"],
-        "image_url": image_url,
-        "type": tags["type"],
-        "color": tags["color"],
-        "formality": tags["formality"],
-        "season": tags["season"],
+        "image_url": raw_url,
+        "status": "processing",
+    }).execute().data[0]
+
+    job_id = str(uuid.uuid4())
+    # Wire message: exactly job.schema.json's item_job_message shape.
+    wire_message = {
+        "job_id": job_id,
+        "user_id": current.profile["id"],
+        "item_id": item_row["id"],
+        "image_url": raw_url,
     }
-    res = current.db.table("wardrobe_items").insert(payload).execute()
-    return res.data[0]
+    current.db.table("jobs").insert({
+        "job_id": job_id,
+        "user_id": current.profile["id"],
+        "type": "item_process",
+        "status": "queued",
+        "payload": wire_message,
+    }).execute()
+
+    queue_publisher.publish_job("item.jobs", wire_message)
+
+    return item_row
 
 
 @app.patch("/api/wardrobe/{item_id}", response_model=schemas.WardrobeItemResponse)
@@ -979,16 +1025,32 @@ def delete_tryon_request(
     return None
 
 
-@app.post("/api/tryon", response_model=schemas.TryonRequestResponse, status_code=status.HTTP_201_CREATED)
+@app.post("/api/tryon", status_code=status.HTTP_201_CREATED)
 def create_tryon_request(
     tryon: schemas.TryonRequestCreate,
     current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
 ):
     """
-    Create a virtual try-on request and generate the result. Delegates the
-    compositing to ml_stubs.generate_tryon — see that module for how to swap
-    in the real CatVTON-over-ngrok pipeline (at which point this should move
-    to a background task and return status="processing" immediately).
+    Create a virtual try-on request.
+
+    Default (async): publishes to the tryon.jobs queue and returns
+    {job_id, status: "queued"} immediately -- backend/worker.py does the
+    actual compositing (55-60s+ per garment against the live Modal
+    deployment, see ml/tryon/README.md) and the client polls
+    GET /api/jobs/{job_id} for the result. The tryon_requests /
+    tryon_request_items rows are still created here, synchronously, exactly
+    as before (cheap DB writes, not the slow part) so try-on history keeps
+    working unchanged -- the worker updates that same row to
+    completed/failed once it's done, using tryon_request_id carried in the
+    job's DB payload (not in the RabbitMQ message itself: per the jobs
+    table's own design, the DB is the source of truth and the message is
+    just a "go look at job X" pointer, so the wire message stays exactly
+    the minimal shape in job.schema.json while the DB payload can carry a
+    couple of extra internal fields like this one).
+
+    SYNC_TRYON=1 (fallback): the original fully-inline behavior, kept only
+    until the worker path is proven, then this branch and the flag are
+    deleted.
     """
     garment_urls = []
     garment_types = []
@@ -1019,16 +1081,57 @@ def create_tryon_request(
         ]
         current.db.table("tryon_request_items").insert(item_rows).execute()
 
-    try:
-        result = ml_stubs.generate_tryon(tryon.person_image_url, garment_urls, garment_types=garment_types)
-        result_url = _persist_tryon_result(current, result["result_image_url"])
-        update_payload = {
-            "status": "completed",
-            "result_image_url": result_url,
-            "completed_at": datetime.utcnow().isoformat(),
-        }
-    except Exception as e:
-        update_payload = {"status": "failed", "error_message": str(e)}
+    if SYNC_TRYON:
+        try:
+            result = ml_stubs.generate_tryon(tryon.person_image_url, garment_urls, garment_types=garment_types)
+            result_url = _persist_tryon_result(current, result["result_image_url"])
+            update_payload = {
+                "status": "completed",
+                "result_image_url": result_url,
+                "completed_at": datetime.utcnow().isoformat(),
+            }
+        except Exception as e:
+            update_payload = {"status": "failed", "error_message": str(e)}
 
-    update_res = current.db.table("tryon_requests").update(update_payload).eq("id", db_req["id"]).execute()
-    return update_res.data[0]
+        update_res = current.db.table("tryon_requests").update(update_payload).eq("id", db_req["id"]).execute()
+        return update_res.data[0]
+
+    # -- Async path (default) --
+    job_id = str(uuid.uuid4())
+    # Wire message: exactly job.schema.json's tryon_job_message shape.
+    wire_message = {
+        "job_id": job_id,
+        "user_id": current.profile["id"],
+        "person_image_url": tryon.person_image_url,
+        "garment_image_urls": garment_urls,
+    }
+    # DB payload: the same fields plus internal-only extras the worker needs
+    # (garment_types improves per-garment targeting but ml_stubs.generate_tryon
+    # already treats it as optional; tryon_request_id is how the worker finds
+    # the row to update). The DB row is the source of truth, not the message.
+    db_payload = {**wire_message, "garment_types": garment_types, "tryon_request_id": db_req["id"]}
+
+    current.db.table("jobs").insert({
+        "job_id": job_id,
+        "user_id": current.profile["id"],
+        "type": "tryon",
+        "status": "queued",
+        "payload": db_payload,
+    }).execute()
+
+    queue_publisher.publish_job("tryon.jobs", wire_message)
+
+    return {"job_id": job_id, "status": "queued"}
+
+
+@app.get("/api/jobs/{job_id}", response_model=schemas.JobResponse)
+def get_job(
+    job_id: str,
+    current: auth_utils.CurrentUser = Depends(auth_utils.get_current_user),
+):
+    """Poll a job's status/result/error. RLS scopes this to the caller's
+    own jobs (see 'own jobs - select' policy in schema.sql)."""
+    res = current.db.table("jobs").select("*").eq("job_id", job_id).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return res.data[0]

@@ -23,8 +23,11 @@ import { useState, useRef, useEffect } from 'react'
 import { useLocation, Link } from 'react-router-dom'
 import { ZoomIn, ZoomOut, RotateCcw, PersonStanding, ImagePlus, Sparkles, Download, History, ChevronRight } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
-import { getTryOn, uploadPhoto } from '../services/api.js'
+import { getTryOn, getTryOnJob, uploadPhoto } from '../services/api.js'
 import { useAuth } from '../context/AuthContext.jsx'
+
+const POLL_INTERVAL_MS = 3000
+const POLL_TIMEOUT_MS = 5 * 60 * 1000 // 5 min -- matches the plan's cutoff so a stuck job doesn't poll forever
 
 // ── Pose control icons ────────────────────────────────────────────────────────
 const POSE_CONTROLS = [
@@ -45,12 +48,22 @@ export default function TryOnScreen() {
   const [personPreviewUrl, setPersonPreviewUrl]  = useState(null)   // local blob, for instant preview
   const [personServerUrl,  setPersonServerUrl]   = useState(null)   // server URL, once uploaded
   const [uploadingPhoto,   setUploadingPhoto]    = useState(false)
-  const [loading,          setLoading]           = useState(false)
+  // Event-driven: submitting a try-on returns a job_id immediately: this
+  // tracks the job's lifecycle (queued -> processing -> ready/failed) as
+  // reported by polling GET /api/jobs/{job_id}, not an inline result.
+  const [jobStatus,        setJobStatus]         = useState(null)   // null | 'queued' | 'processing' | 'ready' | 'failed'
   const [resultUrl,        setResultUrl]         = useState(null)
   const [error,            setError]             = useState(null)
   const [downloading,      setDownloading]       = useState(false)
 
   const photoInputRef = useRef(null)
+  const pollRef = useRef(null) // interval id, so it can be cleared from anywhere (unmount, new submit, terminal state)
+
+  // Stop any in-flight poll on unmount, so a left-open tab doesn't keep
+  // hitting the API forever after the user navigates away.
+  useEffect(() => {
+    return () => { if (pollRef.current) clearInterval(pollRef.current) }
+  }, [])
 
   // Prefill from the saved model photo (users.model_image_url) so it doesn't
   // have to be re-uploaded every visit -- only if nothing's been picked yet
@@ -113,31 +126,68 @@ export default function TryOnScreen() {
     }
   }
 
+  function stopPolling() {
+    if (pollRef.current) {
+      clearInterval(pollRef.current)
+      pollRef.current = null
+    }
+  }
+
+  function pollJob(jobId) {
+    const startedAt = Date.now()
+    stopPolling() // guard against a stray previous interval (e.g. rapid "try on again" clicks)
+    pollRef.current = setInterval(async () => {
+      if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
+        stopPolling()
+        setJobStatus('failed')
+        setError('This is taking much longer than expected — please try again.')
+        return
+      }
+      try {
+        const job = await getTryOnJob(jobId)
+        setJobStatus(job.status)
+        if (job.status === 'ready') {
+          stopPolling()
+          setResultUrl(job.result?.result_image_url ?? null)
+        } else if (job.status === 'failed') {
+          stopPolling()
+          setError(job.error || 'Try-on failed — please try again.')
+        }
+        // queued/processing: keep polling, UI already reflects jobStatus.
+      } catch (err) {
+        // A transient network hiccup shouldn't kill the whole poll -- only
+        // stop on a real terminal state or the timeout above.
+        console.error('getTryOnJob poll failed:', err)
+      }
+    }, POLL_INTERVAL_MS)
+  }
+
   async function handleTryOn() {
     if (!personServerUrl || !garmentItemIds || !user) return
-    setLoading(true)
     setResultUrl(null)
     setError(null)
+    setJobStatus('queued')
     try {
       const res = await getTryOn(personServerUrl, garmentItemIds)
-      // /api/tryon returns HTTP 201 even when the ML call itself failed --
-      // the real outcome is in res.status/res.error_message, not the HTTP
-      // status code, so a successful fetch() doesn't mean a successful try-on.
-      if (res.status === 'failed') {
-        throw new Error(res.error_message || 'Try-on failed — please try again.')
-      }
-      setResultUrl(res.result_image_url)
+      setJobStatus(res.status || 'queued')
+      pollJob(res.job_id)
     } catch (err) {
       console.error('getTryOn failed:', err)
-      setError(err.message || 'Try-on failed — please try again.')
-    } finally {
-      setLoading(false)
+      setError(err.message || 'Could not start the try-on — please try again.')
+      setJobStatus('failed')
     }
+  }
+
+  function handleRetry() {
+    setError(null)
+    setJobStatus(null)
+    handleTryOn()
   }
 
   const hasPhoto   = Boolean(personPreviewUrl)
   const hasOutfit  = Boolean(garmentItemIds && garmentItemIds.length)
-  const canTryOn   = Boolean(personServerUrl) && hasOutfit && !loading && !uploadingPhoto
+  const isSubmitting = jobStatus === 'queued' || jobStatus === 'processing'
+  const canTryOn   = Boolean(personServerUrl) && hasOutfit && !isSubmitting && !uploadingPhoto
 
   // Stage image: result → person preview → nothing
   const stageImageSrc = resultUrl ?? personPreviewUrl ?? null
@@ -186,7 +236,7 @@ export default function TryOnScreen() {
           )}
 
           {/* Loading shimmer overlay */}
-          {(loading || uploadingPhoto) && <div className="stage-shimmer" aria-hidden="true" />}
+          {(isSubmitting || uploadingPhoto) && <div className="stage-shimmer" aria-hidden="true" />}
         </div>
 
         {/* Upload photo row */}
@@ -230,8 +280,18 @@ export default function TryOnScreen() {
         </div>
 
         {error && (
-          <div style={{ margin: '0 var(--sp-md) var(--sp-sm)', color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
-            {error}
+          <div style={{ margin: '0 var(--sp-md) var(--sp-sm)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, color: 'var(--ink)', fontSize: 13, background: 'var(--blush)', padding: '8px 12px', borderRadius: 8 }}>
+            <span>{error}</span>
+            <button
+              type="button"
+              id="tryon-retry-btn"
+              className="chip"
+              onClick={handleRetry}
+              disabled={!personServerUrl || !hasOutfit}
+              style={{ flexShrink: 0 }}
+            >
+              Retry
+            </button>
           </div>
         )}
 
@@ -321,15 +381,17 @@ export default function TryOnScreen() {
               aria-label={
                 !hasPhoto
                   ? 'Upload your photo first to try on the outfit'
-                  : loading
+                  : jobStatus === 'queued'
+                  ? 'Try-on queued, waiting to start…'
+                  : jobStatus === 'processing'
                   ? 'Generating try-on…'
                   : 'Try on the outfit'
               }
             >
-              {loading ? (
+              {isSubmitting ? (
                 <>
                   <span className="spinner" aria-hidden="true" style={{ width: 16, height: 16, borderWidth: 2 }} />
-                  Generating…
+                  {jobStatus === 'queued' ? 'Queued…' : 'Generating…'}
                 </>
               ) : (
                 <>

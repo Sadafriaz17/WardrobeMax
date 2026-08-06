@@ -47,11 +47,11 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MessageCircle, Send, Sparkles, History, Plus, X, RefreshCw, Palette } from 'lucide-react'
+import { MessageCircle, Send, Sparkles, History, Plus, X, RefreshCw, Palette, Trash2 } from 'lucide-react'
 import ItemImage from './ItemImage.jsx'
 import {
   getWardrobe, getRecommendationStream, endChatSession,
-  getChatSessions, getChatSessionMessages,
+  getChatSessions, getChatSessionMessages, deleteChatSession,
   getColorPalettes, selectColorPalette, clearColorPalette,
 } from '../services/api.js'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -463,6 +463,26 @@ export default function ChatScreen() {
       setSessionId(null)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // Delete a past session from the history list. If it's the one currently
+  // open in the conversation, reset the view -- there's nothing left to show.
+  async function removeSession(sessId) {
+    try {
+      await deleteChatSession(sessId)
+      setHistorySessions((prev) => prev.filter((s) => s.id !== sessId))
+      if (sessId === sessionId) {
+        setMessages([])
+        setSessionId(null)
+        setConversationHistory([])
+        setPreviouslyRecommendedOutfits([])
+        setShowPalettePicker(false)
+        setSelectedPalette(null)
+      }
+    } catch (err) {
+      console.error('deleteChatSession failed:', err)
+      setHistoryError(err.message || 'Could not delete this chat session.')
     }
   }
 
@@ -924,23 +944,33 @@ export default function ChatScreen() {
           ) : (
             <div className="chat-history-overlay-list">
               {historySessions.map((session) => (
-                <button
-                  key={session.id}
-                  type="button"
-                  className="chat-history-overlay-item"
-                  onClick={() => loadSession(session.id)}
-                  aria-label={`Open conversation from ${formatDate(session.started_at) || 'unknown date'}`}
-                >
-                  <span className="chat-history-overlay-item-date">
-                    {formatDate(session.started_at) || 'No date'}
-                  </span>
-                  <span className="chat-history-overlay-item-preview">
-                    {session.preview || 'No messages yet'}
-                  </span>
-                  <span className="chat-history-overlay-item-count">
-                    {session.message_count} {session.message_count === 1 ? 'message' : 'messages'}
-                  </span>
-                </button>
+                <div key={session.id} className="chat-history-card chat-history-card-row">
+                  <button
+                    type="button"
+                    className="chat-history-overlay-item"
+                    onClick={() => loadSession(session.id)}
+                    aria-label={`Open conversation from ${formatDate(session.started_at) || 'unknown date'}`}
+                  >
+                    <span className="chat-history-overlay-item-date">
+                      {formatDate(session.started_at) || 'No date'}
+                    </span>
+                    <span className="chat-history-overlay-item-preview">
+                      {session.preview || 'No messages yet'}
+                    </span>
+                    <span className="chat-history-overlay-item-count">
+                      {session.message_count} {session.message_count === 1 ? 'message' : 'messages'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="chat-history-card-delete"
+                    onClick={() => removeSession(session.id)}
+                    aria-label={`Delete chat from ${formatDate(session.started_at) || 'unknown date'}`}
+                    title="Delete this chat"
+                  >
+                    <Trash2 size={14} strokeWidth={2} />
+                  </button>
+                </div>
               ))}
             </div>
           )}
